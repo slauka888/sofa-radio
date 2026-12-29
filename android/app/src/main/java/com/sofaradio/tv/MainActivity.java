@@ -135,7 +135,18 @@ public final class MainActivity extends Activity {
         root.addView(add);
 
         Button diagnosticsButton = button("Отправить диагностику на ПК");
-        diagnosticsButton.setOnClickListener(v -> showDiagnosticsDialog());
+        diagnosticsButton.setText("Отправить диагностику на ПК");
+        diagnosticsButton.setOnClickListener(v -> {
+            android.content.SharedPreferences prefs = getSharedPreferences("debug_receiver", MODE_PRIVATE);
+            String savedHost = prefs.getString("host", null);
+            String savedPin = prefs.getString("pin", null);
+            if (savedHost != null && savedPin != null) sendDiagnosticsToPc(savedHost, savedPin);
+            else showDiagnosticsDialog();
+        });
+        diagnosticsButton.setOnLongClickListener(v -> {
+            showDiagnosticsDialog();
+            return true;
+        });
         root.addView(diagnosticsButton);
 
         Button play = button("▶ Играть / Пауза");
@@ -567,6 +578,8 @@ public final class MainActivity extends Activity {
                 pin.setError("Нужен 8-значный код из программы на ПК");
                 return;
             }
+            getSharedPreferences("debug_receiver", MODE_PRIVATE).edit()
+                    .putString("host", host).putString("pin", code).apply();
             dialog.dismiss();
             sendDiagnosticsToPc(host, code);
         }));
