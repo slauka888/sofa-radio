@@ -147,16 +147,22 @@ try {
       size.name + ' selecting a queue row must request that exact track');
 
     const layout = await page.evaluate(() => {
+      const kicker = document.querySelector('.section-kicker').getBoundingClientRect();
       const player = document.querySelector('.player-card').getBoundingClientRect();
       const toggle = document.querySelector('#queue-toggle').getBoundingClientRect();
       const play = document.querySelector('#toggle-button').getBoundingClientRect();
       return {
+        kickerBottom: Math.round(kicker.bottom),
+        playerTop: Math.round(player.top),
+        topGap: Math.round(player.top - kicker.bottom),
         playerBottom: Math.round(player.bottom),
         queueTop: Math.round(toggle.top),
         playBottom: Math.round(play.bottom),
         viewportHeight: window.innerHeight
       };
     });
+    assert.ok(layout.topGap <= 32,
+      size.name + ' has excessive blank space between the header and player: ' + JSON.stringify(layout));
     assert.ok(layout.playBottom < layout.queueTop,
       size.name + ' queue sheet overlaps primary controls: ' + JSON.stringify(layout));
 
