@@ -8,7 +8,7 @@
     <string name="tv_selected_track">Ⅱ Сейчас выбрано: %1$s</string>
     <string name="tv_add_audio_error">Ошибка добавления файла: %1$s</string>
     <string name="diagnostics_preparing">Готовлю диагностический ZIP…</string>
-    <string name="diagnostics_sent">✓ Диагностика отправлена на компьютер по Wi‑Fi.</string>
+    <string name="diagnostics_sent">✓ Диагностика отправлена на компьютер по домашней сети.</string>
     <string name="diagnostics_send_failed">Не удалось передать ZIP. Проверь, что компьютер и устройство в одной домашней сети и приёмник запущен.</string>
     <string name="tv_lan_connection_hint">После установки телефон сам найдёт телевизор в той же домашней сети. Если автообнаружение не сработало, откройте локальный адрес комнаты ниже в браузере телефона. Для локального подключения интернет не нужен.</string>
     <string name="phone_title">SOFA RADIO</string>
