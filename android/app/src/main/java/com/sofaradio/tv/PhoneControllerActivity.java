@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkRequest;
+import android.net.NetworkCapabilities;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
@@ -49,6 +53,9 @@ public final class PhoneControllerActivity extends Activity {
     private NsdManager.DiscoveryListener discoveryListener;
     private NsdManager.RegistrationListener registrationListener;
     private WifiManager.MulticastLock multicastLock;
+    private ConnectivityManager connectivityManager;
+    private ConnectivityManager.NetworkCallback wifiNetworkCallback;
+    private Network activeWifiNetwork;
     private ServerSocket presenceSocket;
     private Thread presenceThread;
     private TextView statusView;
@@ -146,6 +153,7 @@ public final class PhoneControllerActivity extends Activity {
     protected void onStart() {
         super.onStart();
         startDiscoveryAndPresence();
+        registerWifiNetworkMonitor();
     }
 
     private void startDiscoveryAndPresence() {
@@ -166,8 +174,69 @@ public final class PhoneControllerActivity extends Activity {
             advertisePhonePresence();
             browseForTelevisions();
         } catch (Exception error) {
+            diagnostics.error("phone.discovery_start_failed", error);
             setStatus("Не удалось запустить поиск устройств в локальной сети.");
         }
+    }
+
+    private void registerWifiNetworkMonitor() {
+        try {
+            connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (connectivityManager == null) {
+                diagnostics.warn("phone.network_monitor_unavailable");
+                return;
+            }
+            Network current = connectivityManager.getActiveNetwork();
+            NetworkCapabilities capabilities = current == null ? null :
+                    connectivityManager.getNetworkCapabilities(current);
+            if (current != null && capabilities != null
+                    && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                activeWifiNetwork = current;
+            }
+
+            wifiNetworkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network network) {
+                    runOnUiThread(() -> {
+                        if (network.equals(activeWifiNetwork)) return;
+                        boolean switching = activeWifiNetwork != null;
+                        activeWifiNetwork = network;
+                        diagnostics.info(switching ? "phone.wifi_network_changed" : "phone.wifi_available");
+                        restartDiscoveryForWifi();
+                    });
+                }
+
+                @Override public void onLost(Network network) {
+                    runOnUiThread(() -> {
+                        if (!network.equals(activeWifiNetwork)) return;
+                        activeWifiNetwork = null;
+                        diagnostics.warn("phone.wifi_lost");
+                        stopDiscoveryAndPresence();
+                        setStatus("Телефон отключился от Wi-Fi. Ожидаем локальную сеть…");
+                    });
+                }
+            };
+            NetworkRequest request = new NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .build();
+            connectivityManager.registerNetworkCallback(request, wifiNetworkCallback);
+            diagnostics.info("phone.wifi_monitor_registered");
+        } catch (Exception error) {
+            diagnostics.error("phone.wifi_monitor_failed", error);
+        }
+    }
+
+    private void restartDiscoveryForWifi() {
+        stopDiscoveryAndPresence();
+        startDiscoveryAndPresence();
+    }
+
+    private void stopWifiNetworkMonitor() {
+        if (connectivityManager != null && wifiNetworkCallback != null) {
+            try { connectivityManager.unregisterNetworkCallback(wifiNetworkCallback); }
+            catch (Exception ignored) { }
+        }
+        wifiNetworkCallback = null;
+        activeWifiNetwork = null;
     }
 
     private void startPresenceEndpoint() throws Exception {
@@ -483,6 +552,7 @@ public final class PhoneControllerActivity extends Activity {
     @Override
     protected void onStop() {
         if (diagnostics != null) diagnostics.info("phone_controller.backgrounded");
+        stopWifiNetworkMonitor();
         stopDiscoveryAndPresence();
         super.onStop();
     }
