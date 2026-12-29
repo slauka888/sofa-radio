@@ -307,25 +307,6 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         playerCard.addView(transport);
         playerColumn.addView(playerCard);
 
-        LinearLayout actionRow = new LinearLayout(this);
-        actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionRow.setPadding(0, dp(12), 0, dp(4));
-        Button add = button("＋  Музыка", true);
-        add.setContentDescription("Добавить музыку");
-        add.setOnClickListener(v -> openAudioPicker());
-        Button diagnosticsButton = button("Диагностика", false);
-        diagnosticsButton.setContentDescription("Диагностика на ПК");
-        diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
-        Button updateButton = button("Обновление", false);
-        updateButton.setContentDescription("Проверить обновление Sofa Radio");
-        updateButton.setOnClickListener(v -> appUpdateHelper.checkForUpdates());
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(58), 1f);
-        actionParams.setMargins(0, 0, dp(6), 0);
-        actionRow.addView(add, actionParams);
-        actionRow.addView(diagnosticsButton, actionParams);
-        actionRow.addView(updateButton, new LinearLayout.LayoutParams(0, dp(58), 1f));
-        playerColumn.addView(actionRow);
-
         Button visualizerButton = button("Визуализатор", false);
         visualizerButton.setContentDescription("Открыть полноэкранный музыкальный визуализатор");
         visualizerButton.setOnClickListener(v -> {
@@ -337,22 +318,27 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
                 if (roomService != null) roomService.getDiagnostics().warn("visualizer.launch_failed");
             }
         });
-        LinearLayout.LayoutParams visualizerButtonParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(54));
-        visualizerButtonParams.setMargins(0, dp(8), 0, 0);
-        playerColumn.addView(visualizerButton, visualizerButtonParams);
+
+        LinearLayout actionRow = new LinearLayout(this);
+        actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionRow.setPadding(0, dp(12), 0, dp(4));
+        Button add = button("＋  Музыка", true);
+        add.setContentDescription("Добавить музыку");
+        add.setOnClickListener(v -> openAudioPicker());
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(56), 1f);
+        actionParams.setMargins(0, 0, dp(8), 0);
+        actionRow.addView(add, actionParams);
+        actionRow.addView(visualizerButton, new LinearLayout.LayoutParams(0, dp(56), 1f));
+        playerColumn.addView(actionRow);
 
         overviewTab.setNextFocusDownId(previous.getId());
         previous.setNextFocusUpId(overviewTab.getId());
         previous.setNextFocusDownId(add.getId());
         add.setNextFocusUpId(previous.getId());
-        play.setNextFocusDownId(diagnosticsButton.getId());
-        diagnosticsButton.setNextFocusUpId(play.getId());
+        add.setNextFocusRightId(visualizerButton.getId());
+        visualizerButton.setNextFocusLeftId(add.getId());
+        play.setNextFocusDownId(add.getId());
         next.setNextFocusUpId(overviewTab.getId());
-        next.setNextFocusDownId(updateButton.getId());
-        updateButton.setNextFocusUpId(next.getId());
-        updateButton.setNextFocusDownId(visualizerButton.getId());
-        visualizerButton.setNextFocusUpId(updateButton.getId());
 
         TextView privacy = text("Только домашняя сеть  ·  без облачного сервера",
                 12, Color.rgb(119, 132, 145));
@@ -440,6 +426,28 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         TextView lanHint = text(getString(R.string.tv_lan_connection_hint), 13, Color.rgb(119, 132, 145));
         lanHint.setPadding(dp(2), dp(14), dp(2), 0);
         devicesPanel.addView(lanHint);
+
+        TextView toolsTitle = text("ДИАГНОСТИКА И ОБНОВЛЕНИЕ", 12, Color.rgb(173, 190, 165));
+        toolsTitle.setTypeface(null, Typeface.BOLD);
+        toolsTitle.setLetterSpacing(0.12f);
+        toolsTitle.setPadding(0, dp(20), 0, dp(8));
+        devicesPanel.addView(toolsTitle);
+
+        LinearLayout toolsRow = new LinearLayout(this);
+        toolsRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button diagnosticsButton = button("Диагностика на ПК", false);
+        diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
+        Button updateButton = button("Проверить обновление", false);
+        updateButton.setOnClickListener(v -> appUpdateHelper.checkForUpdates());
+        LinearLayout.LayoutParams toolParams = new LinearLayout.LayoutParams(0, dp(54), 1f);
+        toolParams.setMargins(0, 0, dp(8), 0);
+        toolsRow.addView(diagnosticsButton, toolParams);
+        toolsRow.addView(updateButton, new LinearLayout.LayoutParams(0, dp(54), 1f));
+        devicesPanel.addView(toolsRow);
+        devicesTab.setNextFocusDownId(diagnosticsButton.getId());
+        diagnosticsButton.setNextFocusUpId(devicesTab.getId());
+        diagnosticsButton.setNextFocusRightId(updateButton.getId());
+        updateButton.setNextFocusLeftId(diagnosticsButton.getId());
 
         overviewTab.setOnClickListener(v -> showPanel(false));
         devicesTab.setOnClickListener(v -> showPanel(true));
