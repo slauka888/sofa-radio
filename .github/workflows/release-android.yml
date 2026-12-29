@@ -35,10 +35,13 @@ jobs:
       - name: Validate signing secrets and restore private keystore
         env:
           SOFA_RELEASE_KEYSTORE_BASE64: ${{ secrets.SOFA_RELEASE_KEYSTORE_BASE64 }}
+          SOFA_RELEASE_STORE_PASSWORD: ${{ secrets.SOFA_RELEASE_STORE_PASSWORD }}
+          SOFA_RELEASE_KEY_ALIAS: ${{ secrets.SOFA_RELEASE_KEY_ALIAS }}
+          SOFA_RELEASE_KEY_PASSWORD: ${{ secrets.SOFA_RELEASE_KEY_PASSWORD }}
         shell: bash
         run: |
-          if [ -z "$SOFA_RELEASE_KEYSTORE_BASE64" ]; then
-            echo "::error::Add SOFA_RELEASE_KEYSTORE_BASE64, SOFA_RELEASE_STORE_PASSWORD, SOFA_RELEASE_KEY_ALIAS and SOFA_RELEASE_KEY_PASSWORD in repository Actions secrets."
+          if [ -z "$SOFA_RELEASE_KEYSTORE_BASE64" ] || [ -z "$SOFA_RELEASE_STORE_PASSWORD" ] || [ -z "$SOFA_RELEASE_KEY_ALIAS" ] || [ -z "$SOFA_RELEASE_KEY_PASSWORD" ]; then
+            echo "::error::All four Android release signing secrets must be configured before a public APK can be built."
             exit 1
           fi
           echo "$SOFA_RELEASE_KEYSTORE_BASE64" | base64 --decode > android/app/sofa-radio-release.jks
