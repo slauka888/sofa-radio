@@ -2,6 +2,8 @@
 
 **Local-first home music room. No cloud room server, no accounts, no analytics.**
 
+The product is a shared living-room jukebox: the TV owns playback and the queue, while phones join the room to add music and choose what plays next. See [the product vision and readiness bar](docs/PRODUCT_VISION.md).
+
 The intended runtime is a device on the trusted home LAN acting as the room host. The TV can use Wi-Fi or Ethernet; phones connect directly over Wi-Fi on the same local network. If the local network is unavailable, the room is unavailable; Sofa Radio does not fall back to Cloudflare or another internet relay.
 
 ## Current repository contents
