@@ -46,8 +46,6 @@ public final class DiagnosticsLog {
         if (error != null) {
             StringBuilder stack = new StringBuilder();
             stack.append(error.getClass().getName()).append(": ");
-            String message = error.getMessage();
-            if (message != null) stack.append(message.replace('\n', ' ').replace('\r', ' '));
             for (StackTraceElement element : error.getStackTrace()) {
                 stack.append("\n at ").append(element.toString());
                 if (stack.length() > 12000) break;
