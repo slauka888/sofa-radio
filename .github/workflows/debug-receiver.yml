@@ -5,7 +5,9 @@ on:
     branches: [main]
     paths:
       - 'tools/sofa_debug_receiver.py'
+      - 'tools/github_diagnostics.py'
       - 'tools/test_sofa_debug_receiver.py'
+      - 'tools/test_github_diagnostics.py'
       - '.github/workflows/debug-receiver.yml'
   workflow_dispatch:
 
