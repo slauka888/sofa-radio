@@ -16,14 +16,14 @@ const previewState = {
   preparing: false,
   currentIndex: 2,
   queue: [
-    { title: 'Khruangbin — Friday Morning' },
-    { title: 'Men I Trust — Show Me How' },
-    { title: 'Tycho — A Walk' },
-    { title: 'Bonobo — Kerala' },
-    { title: 'Nujabes — Feather (feat. Cise Starr & Akin)' },
-    { title: 'Boards of Canada — Dayvan Cowboy' },
-    { title: 'Massive Attack — Teardrop' },
-    { title: 'Long Example Track Name That Must Wrap Without Breaking The Layout' }
+    { title: 'Khruangbin — Friday Morning', format: 'MP3' },
+    { title: 'Men I Trust — Show Me How', format: 'MP3' },
+    { title: 'Tycho — A Walk', format: 'MP3' },
+    { title: 'Bonobo — Kerala', format: 'MP3' },
+    { title: 'Nujabes — Feather (feat. Cise Starr & Akin)', format: 'MP3' },
+    { title: 'Boards of Canada — Dayvan Cowboy', format: 'MP3' },
+    { title: 'Massive Attack — Teardrop', format: 'MP3' },
+    { title: 'Long Example Track Name That Must Wrap Without Breaking The Layout', format: 'MP3' }
   ]
 };
 
@@ -139,6 +139,8 @@ try {
 
     assert.equal(await page.locator('.track-row').first().evaluate(row => row.tagName), 'BUTTON',
       size.name + ' queue rows must be real buttons');
+    assert.equal(await page.locator('.track-format').first().innerText(), 'MP3',
+      size.name + ' queue rows should show the file format');
     await page.locator('.track-row').nth(3).click();
     const queueSelection = await page.evaluate(() => window.__SOFA_RADIO_SENT_COMMANDS__.at(-1));
     assert.deepEqual(queueSelection, { action: 'play_index', index: 3 },
