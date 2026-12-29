@@ -85,8 +85,8 @@ jobs:
           version, version_code = sys.argv[1], sys.argv[2]
           path = pathlib.Path("android/app/build.gradle")
           source = path.read_text(encoding="utf-8")
-          source, version_count = re.subn(r"versionName\\s+'[^']+'", f"versionName '{version}'", source, count=1)
-          source, code_count = re.subn(r"versionCode\\s+\\d+", f"versionCode {version_code}", source, count=1)
+          source, version_count = re.subn(r"versionName\s+'[^']+'", f"versionName '{version}'", source, count=1)
+          source, code_count = re.subn(r"versionCode\s+\\d+", f"versionCode {version_code}", source, count=1)
           if version_count != 1 or code_count != 1:
               raise SystemExit("Could not set app versionName/versionCode")
           path.write_text(source, encoding="utf-8")
