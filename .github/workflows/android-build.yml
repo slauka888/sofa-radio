@@ -8,6 +8,7 @@ on:
       - 'tools/controller_visual_test.mjs'
       - 'tools/android_controller_preview_server.mjs'
       - 'tools/android_phone_emulator_capture.mjs'
+      - 'tools/android_tv_emulator_qa.py'
       - '.github/workflows/android-build.yml'
       - '.github/workflows/release-android.yml'
       - '.github/workflows/preview-sign.yml'
@@ -17,6 +18,7 @@ on:
       - 'tools/controller_visual_test.mjs'
       - 'tools/android_controller_preview_server.mjs'
       - 'tools/android_phone_emulator_capture.mjs'
+      - 'tools/android_tv_emulator_qa.py'
       - '.github/workflows/android-build.yml'
       - '.github/workflows/release-android.yml'
       - '.github/workflows/preview-sign.yml'
@@ -180,39 +182,8 @@ jobs:
             test -s artifacts/apk/app-debug.apk
             adb install -r artifacts/apk/app-debug.apk
 
-            # Seed a small, valid local queue so screenshots show real selectable rows.
-            python3 - <<'PY'
-            import json, math, os, struct, wave
-            root = os.environ["RUNNER_TEMP"]
-            wav_path = os.path.join(root, "sofa-radio-preview-tone.wav")
-            with wave.open(wav_path, "wb") as audio:
-                audio.setnchannels(1)
-                audio.setsampwidth(2)
-                audio.setframerate(22050)
-                frames = bytearray()
-                for sample in range(22050):
-                    value = int(5000 * math.sin(2 * math.pi * 440 * sample / 22050))
-                    frames.extend(struct.pack("<h", value))
-                audio.writeframes(bytes(frames))
-            titles = [
-                "Khruangbin — Friday Morning",
-                "Men I Trust — Show Me How",
-                "Tycho — A Walk",
-                "Bonobo — Kerala",
-                "Nujabes — Feather"
-            ]
-            queue = {"currentIndex": 0, "queue": []}
-            for index, title in enumerate(titles, 1):
-                path = f"/data/user/0/com.sofaradio.tv/files/music/preview-tone-{index}.wav"
-                queue["queue"].append({"id": f"ci-preview-{index}", "title": title, "path": path})
-            with open(os.path.join(root, "sofa-radio-preview-queue.json"), "w", encoding="utf-8") as stream:
-                json.dump(queue, stream, ensure_ascii=False)
-            PY
-            adb shell run-as com.sofaradio.tv mkdir -p files/music
-            for index in 1 2 3 4 5; do
-              adb shell run-as com.sofaradio.tv sh -c "cat > files/music/preview-tone-$index.wav" < "$RUNNER_TEMP/sofa-radio-preview-tone.wav"
-            done
-            adb shell run-as com.sofaradio.tv sh -c 'cat > files/room-queue.json' < "$RUNNER_TEMP/sofa-radio-preview-queue.json"
+            # Seed realistic queue and WAV media into the app-private test directory.
+            python3 tools/android_tv_emulator_qa.py seed
 
             adb shell am force-stop com.sofaradio.tv
             adb shell am start -W -n com.sofaradio.tv/.MainActivity
@@ -227,76 +198,20 @@ jobs:
             sleep 6
             adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.MainActivity'
             adb exec-out screencap -p > artifacts/android-tv/tv-overview-720p.png
-            adb shell uiautomator dump /sdcard/sofa-window.xml >/dev/null
-            python3 - <<'PY'
-            import re, subprocess, xml.etree.ElementTree as ET
-            raw = subprocess.check_output(["adb", "shell", "cat", "/sdcard/sofa-window.xml"], text=True)
-            root = ET.fromstring(raw)
-            size = subprocess.check_output(["adb", "shell", "wm", "size"], text=True)
-            match = re.search(r"(\d+)x(\d+)", size)
-            assert match, size
-            width, height = map(int, match.groups())
-            outside = []
-            for node in root.iter("node"):
-                if node.attrib.get("class") != "android.widget.Button":
-                    continue
-                bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
-                if not bounds:
-                    continue
-                left, top, right, bottom = map(int, bounds.groups())
-                if left < 0 or right > width:
-                    outside.append((node.attrib.get("text"), (left, top, right, bottom)))
-            assert not outside, f"TV buttons extend beyond 720p screen {width}x{height}: {outside}"
-            PY
+            python3 tools/android_tv_emulator_qa.py check-bounds 1280
 
             adb shell wm size 1920x1080
             adb shell am force-stop com.sofaradio.tv
             adb shell am start -W -n com.sofaradio.tv/.MainActivity
             sleep 6
             adb exec-out screencap -p > artifacts/android-tv/tv-overview-1080p-final.png
-            adb shell uiautomator dump /sdcard/sofa-window.xml >/dev/null
-            python3 - <<'PY'
-            import re, subprocess, xml.etree.ElementTree as ET
-            raw = subprocess.check_output(["adb", "shell", "cat", "/sdcard/sofa-window.xml"], text=True)
-            root = ET.fromstring(raw)
-            size = subprocess.check_output(["adb", "shell", "wm", "size"], text=True)
-            match = re.search(r"(\d+)x(\d+)", size)
-            assert match, size
-            width, height = map(int, match.groups())
-            buttons = [node for node in root.iter("node") if node.attrib.get("class") == "android.widget.Button"]
-            names = [node.attrib.get("text", "") for node in buttons]
-            assert any("Khruangbin" in name for name in names), f"Queue is not visible as selectable buttons: {names}"
-            outside = []
-            for node in buttons:
-                bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
-                if not bounds:
-                    continue
-                left, top, right, bottom = map(int, bounds.groups())
-                if left < 0 or right > width:
-                    outside.append((node.attrib.get("text"), (left, top, right, bottom)))
-            assert not outside, f"TV buttons extend beyond 1080p screen {width}x{height}: {outside}"
-            PY
+            python3 tools/android_tv_emulator_qa.py check-bounds 1920
             adb exec-out screencap -p > artifacts/android-tv/tv-queue-visible.png
 
             # Select a real queue row using its actual Android UI bounds.
-            adb shell uiautomator dump /sdcard/sofa-window.xml >/dev/null
-            python3 - <<'PY'
-            import re, subprocess, xml.etree.ElementTree as ET
-            raw = subprocess.check_output(["adb", "shell", "cat", "/sdcard/sofa-window.xml"], text=True)
-            root = ET.fromstring(raw)
-            target = next((node for node in root.iter("node")
-                           if node.attrib.get("class") == "android.widget.Button"
-                           and "Khruangbin" in node.attrib.get("text", "")), None)
-            assert target is not None, "Selectable Khruangbin queue row is missing from the TV UI"
-            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", target.attrib.get("bounds", ""))
-            assert bounds, target.attrib
-            left, top, right, bottom = map(int, bounds.groups())
-            x, y = (left + right) // 2, (top + bottom) // 2
-            print(f"Selecting TV queue row at {x},{y}: {target.attrib.get('text')}")
-            subprocess.check_call(["adb", "shell", "input", "tap", str(x), str(y)])
-            PY
+            python3 tools/android_tv_emulator_qa.py select-queue Khruangbin
             sleep 3
-            adb shell run-as com.sofaradio.tv sh -c "grep -q 'playback.queue_item_selected' files/diagnostics/events.jsonl"
+            python3 tools/android_tv_emulator_qa.py check-selection
             adb exec-out screencap -p > artifacts/android-tv/tv-queue-selected.png
 
             adb shell input keyevent KEYCODE_DPAD_DOWN
