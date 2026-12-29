@@ -69,8 +69,8 @@ Android can still stop foreground services because of force-stop, device/vendor 
 
 1. Run `SofaRadioDebugReceiver.exe` on the PC.
 2. Click **Запустить приёмник**. Note the private LAN IPv4 address and pairing code shown in the window.
-3. On the TV, open **Отправить диагностику на ПК**. Enter that IPv4 address and pairing code once.
-4. After pairing, the TV button sends the diagnostic ZIP with one click. Long-press the button to change the paired PC.
+3. On the TV or Android phone, open **Отправить диагностику на ПК**. Enter that IPv4 address and pairing code once.
+4. After pairing, the diagnostics button sends the device's own local diagnostic ZIP with one click. Long-press the button to change the paired PC.
 5. The PC saves ZIPs in `~/SofaRadioDiagnostics`. Attach the ZIP to the Sofa Radio development conversation for analysis.
 
 The desktop receiver listens on TCP port 8790 and accepts only private/local IP clients with the pairing code. Windows Firewall may ask for permission: allow it on **Private networks only**, not Public networks.
