@@ -179,7 +179,12 @@ class GitHubDiagnosticsSync:
         command = [self._require_cli(), *args]
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         environment = os.environ.copy()
-        environment.update({"GH_PAGER": "cat", "NO_COLOR": "1"})
+        environment.update({
+            "GH_PAGER": "cat",
+            "NO_COLOR": "1",
+            "GH_TELEMETRY": "false",
+            "DO_NOT_TRACK": "true",
+        })
         try:
             result = subprocess.run(
                 command,
@@ -210,7 +215,12 @@ class GitHubDiagnosticsSync:
         """Run a non-interactive device flow while opening its URL in the desktop browser."""
         command = [self._require_cli(), *args]
         environment = os.environ.copy()
-        environment.update({"GH_PAGER": "cat", "NO_COLOR": "1"})
+        environment.update({
+            "GH_PAGER": "cat",
+            "NO_COLOR": "1",
+            "GH_TELEMETRY": "false",
+            "DO_NOT_TRACK": "true",
+        })
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         try:
             process = subprocess.Popen(
