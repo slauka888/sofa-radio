@@ -1,0 +1,65 @@
+# Device verification checklist (not yet executed)
+
+This is a future manual test plan. No real-device checks are implied by this document.
+
+## 1. Android TV room startup
+
+- [ ] Install the latest debug APK on Android TV and open Sofa Radio TV.
+- [ ] Confirm the status says the room is available on the local network.
+- [ ] Confirm the QR URL is shown and the QR code is generated.
+- [ ] Confirm logs include `room_service.created`, `room.local_server_started`, `mdns.tv_service_registered` and `mdns.phone_discovery_started`.
+
+## 2. Background behavior
+
+- [ ] Connect one phone controller and confirm it shows the TV as connected.
+- [ ] Start local audio playback.
+- [ ] Press Home on the TV remote.
+- [ ] Confirm audio pauses.
+- [ ] Confirm the phone still shows the room and can change queue/control state.
+- [ ] Reopen Sofa Radio TV and confirm queue, current track and connected-client count are still visible.
+- [ ] Expected TV log: `playback.paused_when_tv_app_backgrounded`; there should be no `room_service.stopping` or server-stop event during a normal Home transition.
+
+## 3. Android phone automatic discovery
+
+- [ ] Install the same APK on an Android phone.
+- [ ] Connect TV and phone to the same non-guest Wi-Fi network.
+- [ ] Open the phone app without scanning the QR code.
+- [ ] Confirm it finds the TV and opens the local controller.
+- [ ] Confirm the TV screen reports at least one discovered controller app.
+- [ ] Expected phone logs include `phone.mdns_start_requested`, `mdns.phone_service_registered`, `mdns.tv_discovery_started`, `mdns.tv_service_found`, `mdns.tv_service_resolved` and `phone.controller_page_loaded`.
+- [ ] Expected TV log includes `mdns.phone_discovered`.
+
+## 4. iPhone automatic discovery
+
+- [ ] Build and sign the iOS app in Xcode on a Mac.
+- [ ] Install it on an iPhone/iPad and approve the Local Network permission.
+- [ ] Open Sofa Radio and confirm the TV is found without QR scanning.
+- [ ] Confirm the controller page loads from the TV's local address.
+- [ ] Confirm the TV discovers the iOS controller service.
+
+## 5. Queue, upload and playback
+
+- [ ] Add one small audio file from a phone.
+- [ ] Confirm it appears in the TV queue and on all connected controllers.
+- [ ] Start, pause, skip forward and skip backward from the phone.
+- [ ] Confirm the TV log contains the matching `remote_command.*`, `audio.uploaded`, `queue.track_added` and `playback.track_prepared` events.
+- [ ] Confirm the audio file remains on the TV and plays with Wi-Fi internet access disabled, as long as the local Wi-Fi LAN remains active.
+
+## 6. Diagnostics
+
+- [ ] Run the desktop debug receiver.
+- [ ] Pair the TV with its local IP and PIN.
+- [ ] Send a ZIP using the TV's one-click diagnostics button.
+- [ ] Attach the ZIP to the development conversation for review.
+- [ ] Confirm the ZIP does not contain audio, track names, room tokens or local IP addresses.
+
+## 7. Network edge cases
+
+- [ ] Later, separately verify Wi-Fi loss and recovery.
+- [ ] Later, verify a router with multicast/client isolation disabled and enabled.
+- [ ] Record whether mDNS returns after changing Wi-Fi or restarting the router.
+- [ ] Do not interpret failure on a guest network or client-isolated SSID as an internet/server defect: Sofa Radio intentionally has no WAN relay fallback.
+
+## Current boundary
+
+Android APK compilation has been checked by GitHub Actions. Real Android TV/phone behavior and iOS runtime behavior have not yet been tested on devices. The iOS simulator build is a compile-only workflow, not a runtime/device test.
