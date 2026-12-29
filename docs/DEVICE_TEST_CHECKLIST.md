@@ -45,7 +45,7 @@ This is a future manual test plan. No real-device checks are implied by this doc
 ## 3. Android phone automatic discovery
 
 - [ ] Install the same APK on an Android phone.
-- [ ] Connect TV and phone to the same non-guest Wi-Fi network.
+- [ ] Connect TV and phone to the same trusted, non-guest home LAN (phone over Wi-Fi; TV over Wi-Fi or Ethernet).
 - [ ] Open the phone app without scanning the QR code.
 - [ ] Confirm it finds the TV and opens the local controller.
 - [ ] Confirm the TV screen reports at least one discovered controller app.
@@ -77,6 +77,8 @@ This is a future manual test plan. No real-device checks are implied by this doc
 - [ ] Confirm the ZIP does not contain audio, track names, room tokens or local IP addresses.
 
 ## 7. Network edge cases
+
+- [ ] Repeat TV-host discovery with the TV connected by Ethernet and the phone connected by Wi-Fi to the same LAN.
 
 - [ ] Later, separately verify Wi-Fi loss and recovery.
 - [ ] Later, verify a router with multicast/client isolation disabled and enabled.
