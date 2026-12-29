@@ -70,6 +70,28 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Set app version from release tag
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        shell: bash
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          python3 - "$VERSION" "$VERSION_CODE" <<'PY'
+          import pathlib
+          import re
+          import sys
+          version, version_code = sys.argv[1], sys.argv[2]
+          path = pathlib.Path("android/app/build.gradle")
+          source = path.read_text(encoding="utf-8")
+          source, version_count = re.subn(r"versionName\\s+'[^']+'", f"versionName '{version}'", source, count=1)
+          source, code_count = re.subn(r"versionCode\\s+\\d+", f"versionCode {version_code}", source, count=1)
+          if version_count != 1 or code_count != 1:
+              raise SystemExit("Could not set app versionName/versionCode")
+          path.write_text(source, encoding="utf-8")
+          PY
+
       - name: Build signed release APK
         env:
           SOFA_RELEASE_KEYSTORE_FILE: ${{ github.workspace }}/android/app/sofa-radio-release.jks
