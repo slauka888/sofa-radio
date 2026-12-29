@@ -1,0 +1,50 @@
+name: Build Sofa Radio iOS Controller
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-build.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build iOS Simulator app (unsigned)
+        run: |
+          xcodebuild \
+            -project ios/SofaRadioController.xcodeproj \
+            -scheme SofaRadioController \
+            -sdk iphonesimulator \
+            -configuration Release \
+            -derivedDataPath build/ios-derived \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package simulator app
+        run: |
+          APP_PATH="$(find build/ios-derived/Build/Products -maxdepth 2 -name 'SofaRadioController.app' -type d | head -n 1)"
+          test -n "$APP_PATH"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" build/sofa-radio-ios-simulator.zip
+
+      - name: Upload unsigned simulator build
+        uses: actions/upload-artifact@v4
+        with:
+          name: sofa-radio-ios-simulator
+          path: build/sofa-radio-ios-simulator.zip
+          if-no-files-found: error
