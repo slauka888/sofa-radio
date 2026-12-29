@@ -18,6 +18,9 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.content.pm.ServiceInfo;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkRequest;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -76,6 +79,9 @@ public final class RoomHostService extends Service {
     private NsdManager.RegistrationListener registrationListener;
     private NsdManager.DiscoveryListener discoveryListener;
     private WifiManager.MulticastLock multicastLock;
+    private ConnectivityManager connectivityManager;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private Network activeWifiNetwork;
     private Observer observer;
 
     @Override
@@ -88,7 +94,7 @@ public final class RoomHostService extends Service {
         loadOrCreateRoomToken();
         restoreQueue();
         startLocalRoom();
-        if (server != null) startNsdDiscovery();
+        if (server != null) registerWifiNetworkMonitor();
         else diagnostics.warn("mdns.skipped_without_room_server");
     }
 
@@ -205,6 +211,52 @@ public final class RoomHostService extends Service {
             diagnostics.error("room.start_failed", error);
         }
         notifyObserver();
+    }
+
+    private void registerWifiNetworkMonitor() {
+        try {
+            connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (connectivityManager == null) {
+                diagnostics.warn("network.connectivity_manager_unavailable");
+                startNsdDiscovery();
+                return;
+            }
+            networkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network network) {
+                    mainHandler.post(() -> {
+                        if (network.equals(activeWifiNetwork)) return;
+                        activeWifiNetwork = network;
+                        diagnostics.info("network.wifi_available");
+                        restartNsdForCurrentWifi();
+                    });
+                }
+
+                @Override public void onLost(Network network) {
+                    mainHandler.post(() -> {
+                        if (!network.equals(activeWifiNetwork)) return;
+                        activeWifiNetwork = null;
+                        diagnostics.warn("network.wifi_lost");
+                        stopNsd();
+                        status = "Телевизор отключился от Wi-Fi. Комната ждёт локальную сеть.";
+                        notifyObserver();
+                    });
+                }
+            };
+            NetworkRequest request = new NetworkRequest.Builder()
+                    .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                    .build();
+            connectivityManager.registerNetworkCallback(request, networkCallback);
+            diagnostics.info("network.wifi_monitor_registered");
+        } catch (Exception error) {
+            diagnostics.error("network.wifi_monitor_failed", error);
+            startNsdDiscovery();
+        }
+    }
+
+    private void restartNsdForCurrentWifi() {
+        if (server == null) return;
+        stopNsd();
+        startNsdDiscovery();
     }
 
     private void startNsdDiscovery() {
@@ -551,6 +603,10 @@ public final class RoomHostService extends Service {
     @Override
     public void onDestroy() {
         diagnostics.info("room_service.stopping");
+        if (connectivityManager != null && networkCallback != null) {
+            try { connectivityManager.unregisterNetworkCallback(networkCallback); } catch (Exception ignored) { }
+            networkCallback = null;
+        }
         stopNsd();
         if (server != null) {
             try { server.stop(); } catch (Exception ignored) { }
