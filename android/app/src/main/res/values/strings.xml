@@ -4,6 +4,7 @@
     <string name="tv_qr_address">QR для подключения и установки:\n%1$s\nЛокальный адрес комнаты (для ручного входа):\n%2$s</string>
     <string name="tv_connected_device_counts">Подключено пультов: %1$d · Обнаружено приложений: %2$d</string>
     <string name="tv_playing_track">▶ Сейчас играет: %1$s</string>
+    <string name="tv_preparing_track">Подготавливается: %1$s</string>
     <string name="tv_selected_track">Ⅱ Сейчас выбрано: %1$s</string>
     <string name="tv_add_audio_error">Ошибка добавления файла: %1$s</string>
     <string name="diagnostics_preparing">Готовлю диагностический ZIP…</string>
