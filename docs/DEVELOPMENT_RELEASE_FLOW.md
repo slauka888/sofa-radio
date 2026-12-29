@@ -59,7 +59,7 @@ Neither artifact is a user-installable update.
 `.github/workflows/preview-sign.yml` can be dispatched only from `main`. It accepts a CI run ID and verifies:
 1. The run belongs to this repository and is the Android CI workflow.
 2. The run is a completed successful `pull_request` run.
-3. The PR is still open, targets `main`, and its current head SHA equals the tested run's head SHA.
+3. The PR is open, marked ready for review (not draft), targets `main`, and its current head SHA equals the tested run's head SHA.
 4. The pre-release tag for that run does not already exist.
 5. The downloaded unsigned artifact's run ID, source SHA, version, versionCode, and SHA-256 match the validated run.
 6. The package ID, versionName and versionCode match the expected values.

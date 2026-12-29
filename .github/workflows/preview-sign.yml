@@ -66,6 +66,7 @@ jobs:
             PR_JSON="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
             echo "$PR_JSON" | jq -e --arg sha "$HEAD_SHA" '
               .state == "open" and
+              .draft == false and
               .base.ref == "main" and
               .head.repo.full_name == "slauka888/sofa-radio" and
               .head.sha == $sha and
