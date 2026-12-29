@@ -77,15 +77,15 @@ The TV starts `RoomHostService` as an Android foreground service. The service, n
 
 Android can still stop foreground services because of force-stop, device/vendor power management, reboot, or system policy. Automatic boot-start is not enabled. The app must be launched on the TV to start the room service.
 
-## Send diagnostics from TV to your PC
+## Send diagnostics from TV or phone to your PC
 
-1. Run `SofaRadioDebugReceiver.exe` on the PC.
-2. Click **Запустить приёмник**. Note the private LAN IPv4 address and pairing code shown in the window.
-3. On the TV or Android phone, open **Отправить диагностику на ПК**. Enter that IPv4 address and pairing code once.
-4. After pairing, the diagnostics button sends the device's own local diagnostic ZIP with one click. Long-press the button to change the paired PC.
+1. Run `SofaRadioDebugReceiver.exe` on the PC and click **Запустить приёмник**.
+2. Keep the computer and the TV/phone on the same trusted home LAN.
+3. In Sofa Radio, tap **Отправить диагностику на ПК**. The app automatically searches the LAN and shows the computer by name. Select it and confirm sending.
+4. No IP address or pairing code needs to be typed. If the computer is not found, check that the receiver is running and allow it on the private home network in the firewall.
 5. The PC saves ZIPs in `~/SofaRadioDiagnostics`. Attach the ZIP to the Sofa Radio development conversation for analysis.
 
-The desktop receiver listens on TCP port 8790 and accepts only private/local IP clients with the pairing code. Windows Firewall may ask for permission: allow it on **Private networks only**, not Public networks.
+Discovery uses a short UDP broadcast on local port 8791; the ZIP is sent directly over the LAN to TCP port 8790. The receiver does not call an internet service. The discovered pairing token is used only for the local upload request.
 
 ## Diagnostic privacy
 
