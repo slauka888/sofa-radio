@@ -1,6 +1,6 @@
 # Android release signing and publishing
 
-The signed public APK `v0.3.0` has already been published. The public `v0.5.0` release has since been published; the next planned release is `v0.5.0`. Every public APK must use the same permanent signing key so Android accepts it as an in-place update and preserves the TV's local music, room token and saved queue.
+The signed public APKs `v0.3.0` and `v0.4.0` have already been published. The next planned release is `v0.5.0`. Every public APK must use the same permanent signing key so Android accepts it as an in-place update and preserves the TV's local music, room token and saved queue.
 
 ## Permanent signing key
 
