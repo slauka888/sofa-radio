@@ -89,4 +89,4 @@ This is a future manual test plan. No real-device checks are implied by this doc
 
 ## Current boundary
 
-Android APK compilation has been checked by GitHub Actions. Real Android TV/phone behavior and iOS runtime behavior have not yet been tested on devices. The iOS simulator build is a compile-only workflow, not a runtime/device test.
+Android APK compilation and the desktop receiver build/tests are checked by GitHub Actions. Real Android TV/phone behavior and iOS runtime behavior have not yet been tested on devices. The iOS simulator build is a compile-only workflow, not a runtime/device test.
