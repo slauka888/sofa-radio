@@ -136,6 +136,28 @@ try {
 
     await page.locator('#queue-toggle').click();
     assert.equal(await page.locator('#queue-toggle').getAttribute('aria-expanded'), 'false');
+
+    const toggleBox = await page.locator('#queue-toggle').boundingBox();
+    assert.ok(toggleBox, size.name + ' queue toggle should have a bounding box');
+    const centerX = toggleBox.x + toggleBox.width / 2;
+    const centerY = toggleBox.y + toggleBox.height / 2;
+    await page.mouse.move(centerX, centerY + 22);
+    await page.mouse.down();
+    await page.mouse.move(centerX, centerY - 28, { steps: 5 });
+    await page.mouse.up();
+    assert.equal(await page.locator('#queue-toggle').getAttribute('aria-expanded'), 'true',
+      size.name + ' swipe up should expand the queue without a duplicate click toggle');
+
+    const expandedBox = await page.locator('#queue-toggle').boundingBox();
+    const expandedX = expandedBox.x + expandedBox.width / 2;
+    const expandedY = expandedBox.y + expandedBox.height / 2;
+    await page.mouse.move(expandedX, expandedY - 22);
+    await page.mouse.down();
+    await page.mouse.move(expandedX, expandedY + 28, { steps: 5 });
+    await page.mouse.up();
+    assert.equal(await page.locator('#queue-toggle').getAttribute('aria-expanded'), 'false',
+      size.name + ' swipe down should collapse the queue');
+
     await page.close();
   }
 

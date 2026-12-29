@@ -228,8 +228,8 @@ button:focus-visible {
 .local-hint {
   flex: 1 1 120px;
   margin: 0;
-  color: #9391a8;
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 12px;
   line-height: 1.35;
 }
 .file-input, .visually-hidden {
@@ -280,6 +280,7 @@ button:focus-visible {
   background: #68677c;
 }
 .queue-toggle {
+  touch-action: pan-x;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -369,6 +370,7 @@ button:focus-visible {
 }
 .queue-empty[hidden] { display: none; }
 @media (min-width: 600px) {
+  .queue-sheet { width: min(100%, 524px); }
   .app-shell { padding-top: 30px; }
   .topbar { margin-bottom: 44px; }
   .player-card { padding: 24px; }
