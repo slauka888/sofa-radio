@@ -511,7 +511,7 @@ public final class RoomHostService extends Service {
                 diagnostics.warn("playback.media_player_error_" + what + "_" + extra);
                 status = "Не удалось воспроизвести этот файл";
                 releasePlayer();
-                notifyObserver();
+                publishState();
                 return true;
             });
             player.prepareAsync();
@@ -592,6 +592,8 @@ public final class RoomHostService extends Service {
             }
             state.put("version", stateVersion);
             state.put("playing", isPlaying());
+            state.put("playbackRequested", playbackRequested);
+            state.put("preparing", playbackRequested && player != null && !playerPrepared);
             state.put("currentIndex", currentIndex);
             state.put("currentTrack", currentIndex >= 0 && currentIndex < queue.size()
                     ? queue.get(currentIndex).title : "");
@@ -663,6 +665,7 @@ public final class RoomHostService extends Service {
         return currentIndex >= 0 && currentIndex < queue.size() ? queue.get(currentIndex).title : "";
     }
     public synchronized boolean getPlaying() { return isPlaying(); }
+    public boolean getPlaybackRequested() { return playbackRequested; }
     public synchronized ArrayList<String> getQueueTitles() {
         ArrayList<String> result = new ArrayList<>();
         for (Track track : queue) result.add(track.title);
