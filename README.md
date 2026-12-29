@@ -16,7 +16,7 @@ The intended runtime is a device on the trusted home LAN acting as the room host
   - on Android phones, the same APK opens a native discovery screen and automatically finds the TV
   - QR code and the locally hosted browser controller remain available as a fallback
   - direct audio-file upload from the phone to the TV over the LAN
-  - persistent local event/error log, diagnostic ZIP export and direct local-Wi-Fi transfer to the desktop receiver
+  - persistent local event/error log, diagnostic ZIP export and direct local-LAN transfer to the desktop receiver
 - `ios/SofaRadioController/` — native SwiftUI iOS controller project:
   - Bonjour discovery of the TV service
   - advertises the phone controller service so the TV can see the phone
@@ -36,12 +36,10 @@ The same Android app package opens the TV room host on Android TV and the auto-d
 
 - Debug builds: use the **Build Sofa Radio Android TV** workflow and download `sofa-radio-tv-debug`.
 - Public install link: `https://github.com/slauka888/sofa-radio/releases/latest/download/sofa-radio.apk`.
-- Release workflow: push a version tag such as `v0.3.0`; **Publish Sofa Radio Android APK** builds a signed APK and attaches it to a GitHub Release under the stable filename `sofa-radio.apk`.
+- Release workflow: push a version tag such as `v0.4.0`; **Publish Sofa Radio Android APK** builds a signed APK and attaches it to a GitHub Release under the stable filename `sofa-radio.apk`.
 - The TV displays one universal QR in its **Устройства** tab. The connection page opens the installed Android app or falls back to the direct APK download. Android still requires its normal user confirmation to install a sideloaded APK.
 
-Before the first public release, follow [the Android release signing guide](docs/ANDROID_RELEASE_SIGNING.md). A persistent private keystore must be stored in GitHub Actions secrets; it is never committed. Keeping the same signing key allows future versions to update in place without deleting the app's private music and queue data.
-
-The release workflow deliberately stops when the signing secrets are missing. The QR landing page and stable download URL are already in the source, but the direct APK URL becomes active only after the first signed GitHub Release is published.
+The public `v0.3.0` release already exists. Future APKs must keep using the same private signing keystore so Android can install them as updates without deleting the app's private music and queue data. The release workflow checks the signing certificate, package name and version before publishing. See [the Android release guide](docs/ANDROID_RELEASE_SIGNING.md); never commit or regenerate the private keystore.
 
 ### Native iOS controller
 
@@ -65,12 +63,11 @@ The receiver uses only the Python standard library and does not call the interne
 2. Open the TV's **Устройства** tab to show the universal installation/connection QR and the live list of connected controllers.
 3. A controller sends a temporary local device label (platform/model) after its WebSocket connects. The TV distinguishes apps merely discovered by mDNS from controllers actually connected to the room. Labels exist in room memory only while connected and are not written to diagnostics.
 
-
-2. Install the same APK on an Android phone, or build the native iOS app on a Mac and install it on an iPhone/iPad.
-3. Connect the TV and phone to the same trusted, non-guest home network. The phone uses Wi-Fi; the TV can use Wi-Fi or Ethernet.
-4. Open Sofa Radio on the phone. It browses for the TV automatically and opens the local controller when the room is found.
-5. The TV also browses for native phone/controller announcements and shows how many controller apps it can see.
-6. If automatic discovery is unavailable on the router, open the local room URL shown below the universal QR in the phone's browser. The QR itself is only for installing/opening the app; the local URL opens the browser controller.
+4. Install the same APK on an Android phone, or build the native iOS app on a Mac and install it on an iPhone/iPad.
+5. Connect the TV and phone to the same trusted, non-guest home network. The phone uses Wi-Fi; the TV can use Wi-Fi or Ethernet.
+6. Open Sofa Radio on the phone. It browses for the TV automatically and opens the local controller when the room is found.
+7. The TV also browses for native phone/controller announcements and shows how many controller apps it can see.
+8. If automatic discovery is unavailable on the router, open the local room URL shown below the universal QR in the phone's browser. The QR itself is only for installing/opening the app; the local URL opens the browser controller.
 
 Discovery uses Bonjour/mDNS multicast. Guest networks, client isolation, multicast filtering, or some mesh/router settings can prevent discovery or direct connections. There is no cloud or internet relay fallback.
 
@@ -101,7 +98,7 @@ It does **not** contain audio, track names, room tokens, network IP addresses, o
 
 ## Network and privacy rules
 
-- Room traffic and discovery are local Wi-Fi only.
+- Room traffic and discovery stay on the home LAN; the TV may use Ethernet or Wi-Fi, and phones connect over Wi-Fi.
 - No Cloudflare Worker, Durable Object, R2, remote signaling server, analytics endpoint or cloud fallback is used.
 - The TV publishes its room token in the local mDNS service record to allow native phone apps to connect automatically. Devices able to browse the same trusted LAN can therefore discover the room token; use a trusted, non-guest home network.
 - The QR token authorizes access to the local room; anyone who can reach the TV on the same LAN and obtain the token can control the room.
@@ -112,7 +109,7 @@ It does **not** contain audio, track names, room tokens, network IP addresses, o
 
 ## Universal QR and installation route
 
-The TV's single QR opens `https://slauka888.github.io/sofa-radio/connect/`. The Android manifest declares this URL as a verified App Link: when the domain association is published, Android opens the installed app directly before the browser appears. If no app is installed, the page immediately redirects to the stable GitHub Release APK URL. The app-link association requires the permanent release-key fingerprint; finish it using [the Android App Links guide](docs/ANDROID_APP_LINKS.md). Until that public `assetlinks.json` file is deployed, opening the QR with an installed app may still reach the download page.
+The TV's single QR opens `https://slauka888.github.io/sofa-radio/connect/`. The Android manifest declares this URL as a verified App Link. The matching `assetlinks.json` with the permanent release-key fingerprint is stored at the root of the profile website repository; Android must verify that file before opening the installed app directly. If no app is installed, the page redirects to the stable GitHub Release APK URL. See [the Android App Links guide](docs/ANDROID_APP_LINKS.md) for the domain association details.
 
 The browser page is served from GitHub Pages, but the room itself is never hosted there. After installation, the Android app discovers the TV over mDNS on the local network.
 
