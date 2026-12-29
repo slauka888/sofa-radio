@@ -3,12 +3,15 @@ package com.sofaradio.tv;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ComponentName;
+import android.content.res.ColorStateList;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -165,6 +168,8 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         Button add = button("＋ Добавить музыку на телевизор");
         add.setOnClickListener(v -> openAudioPicker());
         overviewPanel.addView(add);
+        overviewTab.setNextFocusDownId(add.getId());
+        add.setNextFocusUpId(overviewTab.getId());
 
         Button play = button("▶ Играть / Пауза");
         play.setOnClickListener(v -> {
@@ -250,16 +255,17 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         devicesTab.setOnClickListener(v -> showPanel(true));
         showPanel(false);
         setContentView(scroll);
+        overviewTab.post(() -> overviewTab.requestFocus());
     }
 
     private void showPanel(boolean showDevices) {
         if (overviewPanel == null || devicesPanel == null) return;
         overviewPanel.setVisibility(showDevices ? View.GONE : View.VISIBLE);
         devicesPanel.setVisibility(showDevices ? View.VISIBLE : View.GONE);
-        overviewTab.setBackgroundColor(showDevices ? Color.rgb(48, 48, 68) : Color.rgb(181, 243, 109));
-        devicesTab.setBackgroundColor(showDevices ? Color.rgb(181, 243, 109) : Color.rgb(48, 48, 68));
-        overviewTab.setTextColor(showDevices ? Color.WHITE : Color.rgb(20, 20, 20));
-        devicesTab.setTextColor(showDevices ? Color.rgb(20, 20, 20) : Color.WHITE);
+        overviewTab.setActivated(!showDevices);
+        devicesTab.setActivated(showDevices);
+        Button selectedTab = showDevices ? devicesTab : overviewTab;
+        selectedTab.post(() -> selectedTab.requestFocus());
     }
 
     private TextView text(String value, int size, int color) {
@@ -272,16 +278,52 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
     private Button button(String value) {
         Button button = new Button(this);
+        button.setId(View.generateViewId());
         button.setText(value);
         button.setTextSize(16);
         button.setAllCaps(false);
         button.setFocusable(true);
-        button.setFocusableInTouchMode(true);
+        button.setFocusableInTouchMode(false);
+        button.setMinHeight(dp(56));
+        button.setPadding(dp(18), dp(8), dp(18), dp(8));
+
+        int[][] states = new int[][] {
+                new int[] { android.R.attr.state_focused },
+                new int[] { android.R.attr.state_activated },
+                new int[] { android.R.attr.state_pressed },
+                new int[] {}
+        };
+        StateListDrawable backgrounds = new StateListDrawable();
+        backgrounds.addState(states[0], buttonBackground(Color.rgb(181, 243, 109), Color.WHITE, dp(2)));
+        backgrounds.addState(states[1], buttonBackground(Color.rgb(181, 243, 109), Color.rgb(181, 243, 109), dp(1)));
+        backgrounds.addState(states[2], buttonBackground(Color.rgb(125, 174, 73), Color.rgb(181, 243, 109), dp(1)));
+        backgrounds.addState(states[3], buttonBackground(Color.rgb(48, 48, 68), Color.rgb(88, 88, 112), dp(1)));
+        button.setBackground(backgrounds);
+        button.setTextColor(new ColorStateList(states, new int[] {
+                Color.rgb(20, 20, 20),
+                Color.rgb(20, 20, 20),
+                Color.WHITE,
+                Color.WHITE
+        }));
+        button.setOnFocusChangeListener((view, focused) -> {
+            float scale = focused ? 1.035f : 1.0f;
+            view.animate().scaleX(scale).scaleY(scale).setDuration(110).start();
+        });
+
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         params.setMargins(0, dp(5), 0, dp(5));
         button.setLayoutParams(params);
         return button;
+    }
+
+    private GradientDrawable buttonBackground(int fill, int stroke, int strokeWidth) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setShape(GradientDrawable.RECTANGLE);
+        drawable.setCornerRadius(dp(9));
+        drawable.setColor(fill);
+        drawable.setStroke(strokeWidth, stroke);
+        return drawable;
     }
 
     private int dp(int value) {
