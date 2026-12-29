@@ -53,7 +53,7 @@ final class RoomProtocolUtils {
     }
 
     static boolean isTransportAction(String action) {
-        return "play".equals(action) || "pause".equals(action)
+        return "play".equals(action) || "pause".equals(action) || "toggle".equals(action)
                 || "next".equals(action) || "previous".equals(action);
     }
 }
