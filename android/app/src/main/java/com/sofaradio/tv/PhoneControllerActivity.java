@@ -81,6 +81,28 @@ public final class PhoneControllerActivity extends Activity {
         diagnostics.info("phone_controller.started");
         appUpdateHelper = new AppUpdateHelper(this);
         buildUi();
+
+        // CI-only preview: permit one fixed emulator host/port/token, never an arbitrary URL.
+        String previewUrl = getIntent().getStringExtra("sofaradio.debug.preview_url");
+        if (isAllowedDebugPreviewUrl(previewUrl)) {
+            diagnostics.info("phone.debug_webview_preview_opened");
+            openRoom(previewUrl, "Тестовая комната");
+        }
+    }
+
+    private boolean isAllowedDebugPreviewUrl(String value) {
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0
+                || value == null) return false;
+        try {
+            Uri uri = Uri.parse(value);
+            return "http".equalsIgnoreCase(uri.getScheme())
+                    && "10.0.2.2".equals(uri.getHost())
+                    && uri.getPort() == 8765
+                    && (uri.getPath() == null || uri.getPath().isEmpty() || "/".equals(uri.getPath()))
+                    && "ci-preview".equals(uri.getQueryParameter("token"));
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")

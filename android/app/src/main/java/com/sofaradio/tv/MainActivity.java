@@ -91,7 +91,14 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (!isTelevision()) {
-            startActivity(new Intent(this, PhoneControllerActivity.class));
+            Intent controllerIntent = new Intent(this, PhoneControllerActivity.class);
+            if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                String previewUrl = getIntent().getStringExtra("sofaradio.debug.preview_url");
+                if (previewUrl != null) {
+                    controllerIntent.putExtra("sofaradio.debug.preview_url", previewUrl);
+                }
+            }
+            startActivity(controllerIntent);
             finish();
             return;
         }

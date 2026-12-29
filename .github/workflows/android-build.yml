@@ -171,6 +171,24 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Node.js for the local TV preview
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Start the isolated local TV preview server
+        shell: bash
+        run: |
+          npm install --no-save --no-audit --no-fund ws@8.18.3
+          node tools/android_controller_preview_server.mjs > "$RUNNER_TEMP/sofa-radio-preview-server.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/sofa-radio-preview-server.pid"
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent "http://127.0.0.1:8765/?token=ci-preview" >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/sofa-radio-preview-server.log"
+          exit 1
       - name: Download debug APK
         uses: actions/download-artifact@v4
         with:
@@ -186,7 +204,7 @@ jobs:
           else
             echo "KVM is unavailable on this runner; emulator action will use its supported fallback."
           fi
-      - name: Boot Android phone emulator and capture discovery screen
+      - name: Boot Android phone emulator and capture native plus connected WebView screens
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -206,7 +224,25 @@ jobs:
             sleep 6
             adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.PhoneControllerActivity'
             adb exec-out screencap -p > artifacts/android-phone/phone-discovery.png
+            adb shell am force-stop com.sofaradio.tv
+            adb shell am start -W -n com.sofaradio.tv/.MainActivity --es sofaradio.debug.preview_url 'http://10.0.2.2:8765/?token=ci-preview'
+            sleep 8
+            adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.PhoneControllerActivity'
+            adb exec-out screencap -p > artifacts/android-phone/phone-webview-controller.png
+            DENSITY="$(adb shell wm density | awk '/Physical density/ {print $3}')"
+            [ -n "$DENSITY" ] || DENSITY=420
+            HEIGHT="$(adb shell wm size | awk -F '[ x]+' '/Physical size/ {print $3}')"
+            [ -n "$HEIGHT" ] || HEIGHT=2400
+            QUEUE_TAP_Y=$((HEIGHT - (60 * DENSITY / 160)))
+            WIDTH="$(adb shell wm size | awk -F '[ x]+' '/Physical size/ {print $2}')"
+            [ -n "$WIDTH" ] || WIDTH=1080
+            adb shell input tap "$((WIDTH / 2))" "$QUEUE_TAP_Y"
+            sleep 1
+            adb exec-out screencap -p > artifacts/android-phone/phone-webview-queue-open.png
+            adb logcat -d -s SofaRadioDiagnostics:I SofaRadioDiagnostics:W > artifacts/android-phone/phone-diagnostics-logcat.txt || true
             test -s artifacts/android-phone/phone-discovery.png
+            test -s artifacts/android-phone/phone-webview-controller.png
+            test -s artifacts/android-phone/phone-webview-queue-open.png
       - name: Upload Android phone emulator screenshots
         if: always()
         uses: actions/upload-artifact@v4
