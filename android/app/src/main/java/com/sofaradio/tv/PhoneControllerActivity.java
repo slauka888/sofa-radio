@@ -70,12 +70,14 @@ public final class PhoneControllerActivity extends Activity {
     private DiagnosticsLog diagnostics;
     private String currentServiceName = "";
     private String currentRoomUrl = "";
+    private AppUpdateHelper appUpdateHelper;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         diagnostics = new DiagnosticsLog(this);
         diagnostics.info("phone_controller.started");
+        appUpdateHelper = new AppUpdateHelper(this);
         buildUi();
     }
 
@@ -139,6 +141,13 @@ public final class PhoneControllerActivity extends Activity {
         actions.addView(retry, actionParams);
         actions.addView(diagnosticsButton, new LinearLayout.LayoutParams(0, dp(56), 1f));
         root.addView(actions);
+
+        Button updateButton = phoneButton("Проверить обновление Sofa Radio", false);
+        updateButton.setOnClickListener(v -> appUpdateHelper.checkForUpdates());
+        LinearLayout.LayoutParams updateParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(54));
+        updateParams.bottomMargin = dp(14);
+        root.addView(updateButton, updateParams);
 
         webView = new WebView(this);
         webView.setVisibility(View.GONE);
@@ -229,6 +238,7 @@ public final class PhoneControllerActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        if (appUpdateHelper != null) appUpdateHelper.onStart();
         startDiscoveryAndPresence();
         registerWifiNetworkMonitor();
     }
@@ -654,7 +664,14 @@ public final class PhoneControllerActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (appUpdateHelper != null) appUpdateHelper.onResume();
+    }
+
+    @Override
     protected void onStop() {
+        if (appUpdateHelper != null) appUpdateHelper.onStop();
         if (diagnostics != null) diagnostics.info("phone_controller.backgrounded");
         stopWifiNetworkMonitor();
         stopDiscoveryAndPresence();
@@ -663,6 +680,7 @@ public final class PhoneControllerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (appUpdateHelper != null) appUpdateHelper.onDestroy();
         if (fileChooserCallback != null) {
             fileChooserCallback.onReceiveValue(null);
             fileChooserCallback = null;
