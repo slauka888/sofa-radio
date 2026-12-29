@@ -425,7 +425,7 @@ public final class RoomHostService extends Service {
         } catch (RuntimeException ignored) {
             // Not every file or container exposes embedded tags; keep the cleaned filename.
         } finally {
-            try { retriever.release(); } catch (RuntimeException ignored) { }
+            try { retriever.release(); } catch (Exception ignored) { }
         }
         if (title != null && artist != null) return artist + " — " + title;
         if (title != null) return title;
