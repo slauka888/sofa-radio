@@ -56,6 +56,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     private final ExecutorService diagnosticExecutor = Executors.newSingleThreadExecutor();
     private RoomHostService roomService;
     private boolean serviceBound;
+    private boolean devicesPanelSelected;
     private TextView statusView;
     private TextView addressView;
     private TextView nowPlayingView;
@@ -127,6 +128,15 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         // Keep the binding across temporary system activities such as the audio picker.
         // The started foreground service remains independent from this Activity either way.
         super.onStop();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (devicesPanelSelected) {
+            showPanel(false);
+            return;
+        }
+        super.onBackPressed();
     }
 
     @Override
@@ -294,6 +304,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
     private void showPanel(boolean showDevices) {
         if (overviewPanel == null || devicesPanel == null) return;
+        devicesPanelSelected = showDevices;
         overviewPanel.setVisibility(showDevices ? View.GONE : View.VISIBLE);
         devicesPanel.setVisibility(showDevices ? View.VISIBLE : View.GONE);
         overviewTab.setActivated(!showDevices);
