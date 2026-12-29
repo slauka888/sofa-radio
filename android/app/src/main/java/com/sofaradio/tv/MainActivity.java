@@ -47,6 +47,7 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends Activity implements RoomHostService.Observer {
     private static final int PICK_AUDIO = 101;
 
+    private static final String CONNECT_URL = "https://slauka888.github.io/sofa-radio/connect/";
     private final ExecutorService diagnosticExecutor = Executors.newSingleThreadExecutor();
     private RoomHostService roomService;
     private boolean serviceBound;
@@ -54,7 +55,13 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     private TextView addressView;
     private TextView nowPlayingView;
     private TextView queueView;
+    private TextView deviceSummaryView;
+    private TextView connectedDevicesView;
     private ImageView qrView;
+    private LinearLayout overviewPanel;
+    private LinearLayout devicesPanel;
+    private Button overviewTab;
+    private Button devicesTab;
     private String lastQrUrl = "";
 
     private final ServiceConnection serviceConnection = new ServiceConnection() {
@@ -134,23 +141,49 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         root.addView(intro);
 
         statusView = text("Запускаем службу комнаты…", 16, Color.rgb(181, 243, 109));
+        statusView.setPadding(0, dp(4), 0, dp(10));
         root.addView(statusView);
 
-        addressView = text("Телевизор и телефон должны быть подключены к одной домашней Wi-Fi сети.", 16, Color.WHITE);
-        addressView.setPadding(0, dp(8), 0, dp(8));
-        root.addView(addressView);
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setPadding(0, dp(4), 0, dp(12));
+        overviewTab = button("Обзор");
+        devicesTab = button("Устройства");
+        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tabParams.setMargins(0, 0, dp(8), 0);
+        tabs.addView(overviewTab, tabParams);
+        LinearLayout.LayoutParams secondTabParams = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tabs.addView(devicesTab, secondTabParams);
+        root.addView(tabs);
 
-        qrView = new ImageView(this);
-        qrView.setAdjustViewBounds(true);
-        qrView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(dp(260), dp(260));
-        qrParams.gravity = Gravity.CENTER_HORIZONTAL;
-        qrParams.setMargins(0, dp(8), 0, dp(12));
-        root.addView(qrView, qrParams);
+        overviewPanel = new LinearLayout(this);
+        overviewPanel.setOrientation(LinearLayout.VERTICAL);
+        root.addView(overviewPanel);
 
         Button add = button("＋ Добавить музыку на телевизор");
         add.setOnClickListener(v -> openAudioPicker());
-        root.addView(add);
+        overviewPanel.addView(add);
+
+        Button play = button("▶ Играть / Пауза");
+        play.setOnClickListener(v -> {
+            if (roomService != null) roomService.togglePlayback();
+        });
+        overviewPanel.addView(play);
+
+        Button next = button("Следующий трек ⏭");
+        next.setOnClickListener(v -> {
+            if (roomService != null) roomService.nextTrack();
+        });
+        overviewPanel.addView(next);
+
+        nowPlayingView = text("Сейчас играет: ничего", 18, Color.WHITE);
+        nowPlayingView.setPadding(0, dp(16), 0, dp(6));
+        overviewPanel.addView(nowPlayingView);
+
+        queueView = text("Очередь пока пуста", 14, Color.LTGRAY);
+        overviewPanel.addView(queueView);
 
         Button diagnosticsButton = button("Отправить диагностику на ПК");
         diagnosticsButton.setOnClickListener(v -> {
@@ -164,32 +197,69 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
             showDiagnosticsDialog();
             return true;
         });
-        root.addView(diagnosticsButton);
-
-        Button play = button("▶ Играть / Пауза");
-        play.setOnClickListener(v -> {
-            if (roomService != null) roomService.togglePlayback();
-        });
-        root.addView(play);
-
-        Button next = button("Следующий трек ⏭");
-        next.setOnClickListener(v -> {
-            if (roomService != null) roomService.nextTrack();
-        });
-        root.addView(next);
-
-        nowPlayingView = text("Сейчас играет: ничего", 18, Color.WHITE);
-        nowPlayingView.setPadding(0, dp(16), 0, dp(6));
-        root.addView(nowPlayingView);
-
-        queueView = text("Очередь пока пуста", 14, Color.LTGRAY);
-        root.addView(queueView);
+        overviewPanel.addView(diagnosticsButton);
 
         TextView privacy = text("Комната работает отдельной системной службой и остаётся доступной после нажатия «Домой». При сворачивании приложения музыка ставится на паузу. Вся связь — только внутри домашней сети.", 13, Color.GRAY);
         privacy.setPadding(0, dp(18), 0, 0);
-        root.addView(privacy);
+        overviewPanel.addView(privacy);
 
+        devicesPanel = new LinearLayout(this);
+        devicesPanel.setOrientation(LinearLayout.VERTICAL);
+        devicesPanel.setVisibility(View.GONE);
+        root.addView(devicesPanel);
+
+        deviceSummaryView = text("Подключено пультов: 0 · Обнаружено приложений: 0", 18, Color.WHITE);
+        deviceSummaryView.setPadding(0, dp(6), 0, dp(12));
+        devicesPanel.addView(deviceSummaryView);
+
+        TextView connectedTitle = text("Сейчас в комнате", 20, Color.rgb(181, 243, 109));
+        connectedTitle.setTypeface(null, 1);
+        devicesPanel.addView(connectedTitle);
+
+        connectedDevicesView = text("Пока нет подключённых устройств.", 16, Color.LTGRAY);
+        connectedDevicesView.setPadding(0, dp(8), 0, dp(18));
+        devicesPanel.addView(connectedDevicesView);
+
+        TextView qrTitle = text("Подключить устройство", 20, Color.rgb(181, 243, 109));
+        qrTitle.setTypeface(null, 1);
+        devicesPanel.addView(qrTitle);
+
+        TextView qrHint = text("Один QR-код для всех: установленное Android-приложение откроется, а если его нет — начнётся скачивание APK.", 14, Color.WHITE);
+        qrHint.setPadding(0, dp(6), 0, dp(4));
+        devicesPanel.addView(qrHint);
+
+        qrView = new ImageView(this);
+        qrView.setAdjustViewBounds(true);
+        qrView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(dp(260), dp(260));
+        qrParams.gravity = Gravity.CENTER_HORIZONTAL;
+        qrParams.setMargins(0, dp(4), 0, dp(8));
+        devicesPanel.addView(qrView, qrParams);
+        qrView.setImageBitmap(makeQr(CONNECT_URL));
+        lastQrUrl = CONNECT_URL;
+
+        addressView = text("QR: " + CONNECT_URL, 13, Color.LTGRAY);
+        addressView.setPadding(0, 0, 0, dp(8));
+        devicesPanel.addView(addressView);
+
+        TextView lanHint = text("После установки телефон сам найдёт телевизор в той же Wi‑Fi сети. Если приложение уже установлено, интернет для подключения не нужен.", 14, Color.GRAY);
+        lanHint.setPadding(0, 0, 0, dp(10));
+        devicesPanel.addView(lanHint);
+
+        overviewTab.setOnClickListener(v -> showPanel(false));
+        devicesTab.setOnClickListener(v -> showPanel(true));
+        showPanel(false);
         setContentView(scroll);
+    }
+
+    private void showPanel(boolean showDevices) {
+        if (overviewPanel == null || devicesPanel == null) return;
+        overviewPanel.setVisibility(showDevices ? View.GONE : View.VISIBLE);
+        devicesPanel.setVisibility(showDevices ? View.VISIBLE : View.GONE);
+        overviewTab.setBackgroundColor(showDevices ? Color.rgb(48, 48, 68) : Color.rgb(181, 243, 109));
+        devicesTab.setBackgroundColor(showDevices ? Color.rgb(181, 243, 109) : Color.rgb(48, 48, 68));
+        overviewTab.setTextColor(showDevices ? Color.WHITE : Color.rgb(20, 20, 20));
+        devicesTab.setTextColor(showDevices ? Color.rgb(20, 20, 20) : Color.WHITE);
     }
 
     private TextView text(String value, int size, int color) {
@@ -225,20 +295,27 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
     private void renderRoomState(RoomHostService service) {
         if (statusView == null || service == null) return;
-        String status = service.getStatus();
-        statusView.setText(status + "\nНайдено приложений-пультов: " + service.getDiscoveredPhoneCount()
-                + " · Подключено пультов: " + service.getClientCount());
-        String url = service.getLocalUrl();
-        if (url.isEmpty()) {
-            addressView.setText("Локальный Wi-Fi адрес пока не найден. Проверьте подключение телевизора к сети.");
-            qrView.setImageBitmap(null);
-            lastQrUrl = "";
+        statusView.setText(service.getStatus());
+        String localUrl = service.getLocalUrl();
+        if (localUrl.isEmpty()) {
+            addressView.setText("У телевизора пока нет локального Wi‑Fi адреса. Установленные приложения смогут подключиться после возврата телевизора в сеть.");
         } else {
-            addressView.setText(url + "\nТелефон с Sofa Radio найдёт телевизор автоматически. QR-код — запасной способ входа.");
-            if (!url.equals(lastQrUrl)) {
-                qrView.setImageBitmap(makeQr(url));
-                lastQrUrl = url;
+            addressView.setText("QR для подключения и установки:\n" + CONNECT_URL
+                    + "\nЛокальный адрес комнаты (для ручного входа):\n" + localUrl);
+        }
+
+        deviceSummaryView.setText("Подключено пультов: " + service.getClientCount()
+                + " · Обнаружено приложений: " + service.getDiscoveredPhoneCount());
+        ArrayList<String> connected = service.getConnectedClientNames();
+        if (connected.isEmpty()) {
+            connectedDevicesView.setText("Пока нет подключённых устройств.\n\nОбнаруженные приложения могут ещё открывать пульт. Имя появится здесь после фактического подключения.");
+        } else {
+            StringBuilder names = new StringBuilder();
+            for (int i = 0; i < connected.size(); i++) {
+                names.append("●  ").append(connected.get(i));
+                if (i + 1 < connected.size()) names.append("\n");
             }
+            connectedDevicesView.setText(names.toString());
         }
         updateUi(service);
     }
