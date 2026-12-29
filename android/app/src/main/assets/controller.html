@@ -52,7 +52,7 @@ input[type=file]{width:100%;margin-top:10px;color:var(--muted)}.hint{font-size:1
   const queue=document.getElementById('queue');
   const message=document.getElementById('message');
   const files=document.getElementById('files');
-  let socket=null,retry=null,lastState=null;
+  let socket=null,retry=null,lastState=null,retryDelay=1000;
 
   function setOnline(online){
     status.textContent=online?'● ТВ подключён':'Нет связи с ТВ';
@@ -99,18 +99,29 @@ input[type=file]{width:100%;margin-top:10px;color:var(--muted)}.hint{font-size:1
   function connect(){
     if(!token){status.textContent='Нет кода комнаты';return}
     const scheme=location.protocol==='https:'?'wss://':'ws://';
-    socket=new WebSocket(scheme+location.host+'/ws?token='+encodeURIComponent(token));
-    socket.onopen=function(){
+    const currentSocket=new WebSocket(scheme+location.host+'/ws?token='+encodeURIComponent(token));
+    socket=currentSocket;
+    currentSocket.onopen=function(){
+      if(socket!==currentSocket)return;
+      retryDelay=1000;
       setOnline(true);
       message.textContent='Подключено напрямую к телевизору.';
-      socket.send(JSON.stringify({action:'hello',name:getDeviceName()}));
+      currentSocket.send(JSON.stringify({action:'hello',name:getDeviceName()}));
     };
-    socket.onmessage=function(event){
+    currentSocket.onmessage=function(event){
+      if(socket!==currentSocket)return;
       try{const payload=JSON.parse(event.data);if(payload.type==='state')draw(payload.state)}
       catch(e){message.textContent='Получено некорректное состояние комнаты.'}
     };
-    socket.onclose=function(){setOnline(false);if(retry)clearTimeout(retry);retry=setTimeout(connect,1800)};
-    socket.onerror=function(){setOnline(false)};
+    currentSocket.onclose=function(){
+      if(socket!==currentSocket)return;
+      setOnline(false);
+      if(retry)clearTimeout(retry);
+      const delay=retryDelay;
+      retryDelay=Math.min(retryDelay*2,15000);
+      retry=setTimeout(connect,delay);
+    };
+    currentSocket.onerror=function(){if(socket===currentSocket)setOnline(false)};
   }
   document.querySelectorAll('[data-action]').forEach(function(button){
     button.addEventListener('click',function(){
