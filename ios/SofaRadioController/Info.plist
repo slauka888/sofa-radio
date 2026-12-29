@@ -23,7 +23,7 @@
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Sofa Radio ищет телевизор в вашей домашней Wi-Fi сети и подключается к нему напрямую.</string>
+    <string>Sofa Radio ищет телевизор в вашей домашней сети и подключается к нему напрямую. Телефон должен быть подключён к Wi-Fi.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_sofaradio._tcp</string>
