@@ -380,6 +380,16 @@ button:focus-visible {
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
+.track-format {
+  flex: 0 0 auto;
+  padding: 4px 7px;
+  border: 1px solid rgba(163, 163, 184, .24);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .45px;
+}
 .track-row.active .track-number, .track-row.active .track-name { color: var(--accent); }
 .track-current {
   flex: 0 0 auto;
@@ -595,7 +605,11 @@ button:focus-visible {
       name.className = 'track-name';
       name.textContent = item && item.title ? item.title : 'Без названия';
 
-      row.append(number, name);
+      const format = document.createElement('span');
+      format.className = 'track-format';
+      format.textContent = item && item.format ? item.format : 'AUDIO';
+
+      row.append(number, name, format);
       if (isCurrent) {
         const badge = document.createElement('span');
         badge.className = 'track-current';
