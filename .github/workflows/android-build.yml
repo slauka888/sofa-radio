@@ -164,7 +164,7 @@ jobs:
             adb shell input keyevent KEYCODE_BACK
             sleep 1
             adb shell uiautomator dump /sdcard/sofa-window.xml >/dev/null
-            python3 -c 'import re, subprocess; xml = subprocess.check_output(["adb", "shell", "cat", "/sdcard/sofa-window.xml"], text=True); match = re.search(r"text="Визуализатор"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"", xml); assert match, "Visualizer button not found in TV UI hierarchy"; left, top, right, bottom = map(int, match.groups()); x = (left + right) // 2; y = (top + bottom) // 2; print(f"Opening visualizer button at {x},{y}"); subprocess.check_call(["adb", "shell", "input", "tap", str(x), str(y)])'
+            python3 -c 'import re, subprocess; xml = subprocess.check_output(["adb", "shell", "cat", "/sdcard/sofa-window.xml"], text=True); pattern = "text=" + chr(34) + "Визуализатор" + chr(34) + "[^>]*bounds=" + chr(34) + r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]" + chr(34); match = re.search(pattern, xml); assert match, "Visualizer button not found in TV UI hierarchy"; left, top, right, bottom = map(int, match.groups()); x = (left + right) // 2; y = (top + bottom) // 2; print(f"Opening visualizer button at {x},{y}"); subprocess.check_call(["adb", "shell", "input", "tap", str(x), str(y)])'
             sleep 3
             adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.VisualizerActivity'
             adb exec-out screencap -p > artifacts/android-tv/tv-visualizer.png
