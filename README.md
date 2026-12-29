@@ -6,28 +6,39 @@ The intended runtime is a device on the home Wi-Fi network acting as the room ho
 
 ## Current repository contents
 
-- `android/` — early Android TV host prototype:
-  - embedded HTTP and WebSocket server on the TV
-  - mDNS service advertisement (`_sofaradio._tcp.`)
-  - QR code with a per-room random access token
-  - local playback queue stored on the TV
-  - play, pause, previous and next commands from connected phones
-  - direct audio-file upload from the phone browser to the TV over the LAN
-  - persistent local event/error log with size rotation
-  - diagnostic ZIP export and direct local-Wi-Fi transfer to the desktop receiver
+- `android/` — Android TV host and Android phone controller in one APK:
+  - dedicated foreground room service owns the local HTTP/WebSocket server, queue, playback and mDNS lifecycle
+  - room remains online when the TV app screen is sent to the background or the Home button is pressed
+  - the TV app pauses playback when its screen goes to the background; the LAN server and phone connections remain active
+  - persistent room token and queue restore after service/process recreation
+  - mDNS advertisement (`_sofaradio._tcp.`) includes the local room endpoint and pairing token
+  - TV discovers native phone/controller apps (`_sofaradio-controller._tcp.`)
+  - on Android phones, the same APK opens a native discovery screen and automatically finds the TV
+  - QR code and the locally hosted browser controller remain available as a fallback
+  - direct audio-file upload from the phone to the TV over the LAN
+  - persistent local event/error log, diagnostic ZIP export and direct local-Wi-Fi transfer to the desktop receiver
+- `ios/SofaRadioController/` — native SwiftUI iOS controller project:
+  - Bonjour discovery of the TV service
+  - advertises the phone controller service so the TV can see the phone
+  - opens the TV-hosted controller directly in a local WKWebView
+  - local-network privacy descriptions and Bonjour service declarations are included
 - `tools/sofa_debug_receiver.py` — Windows/macOS/Linux desktop receiver source (Python standard library only).
 - `index.html` — legacy browser-only player/demo. It is not the LAN room host and does not synchronize devices.
-- GitHub Actions workflows build the Android TV APK, build the Windows diagnostics receiver, and publish the legacy web demo.
+- GitHub Actions builds the Android APK, builds the Windows diagnostics receiver and publishes the legacy web demo.
 
 ## Build artifacts
 
-### Android TV debug APK
+### Android TV and phone APK
 
-Open the **Build Sofa Radio Android TV** workflow in GitHub Actions. Download the `sofa-radio-tv-debug` artifact from a successful run. It contains `app-debug.apk`.
+Open the **Build Sofa Radio Android TV** workflow in GitHub Actions. Download the `sofa-radio-tv-debug` artifact from a successful run. The same APK opens the TV host interface on Android TV and the auto-discovering controller on Android phones.
+
+### Native iOS controller
+
+Open `ios/SofaRadioController.xcodeproj` in Xcode on a Mac. Select the `SofaRadioController` scheme, set your Apple development team if device signing is required, then build for an iPhone or iPad. The iOS target currently has source/project files but no signed IPA artifact.
 
 ### Windows diagnostics receiver
 
-Open the **Build Sofa Radio Debug Receiver** workflow. Download the `sofa-radio-debug-receiver-windows` artifact from a successful run. Run `SofaRadioDebugReceiver.exe` on your Windows PC.
+Open the **Build Sofa Radio Debug Receiver** workflow. Download the `sofa-radio-debug-receiver-windows` artifact. Run `SofaRadioDebugReceiver.exe` on your Windows PC.
 
 If you prefer running from source, install Python 3 and run:
 
@@ -37,18 +48,27 @@ python tools/sofa_debug_receiver.py
 
 The receiver uses only the Python standard library and does not call the internet.
 
-## First local-network test
+## Local discovery and connection
 
-1. Install the debug APK on an Android TV device.
-2. Connect the TV and a phone to the same non-guest Wi-Fi network.
-3. Open Sofa Radio TV. The TV starts its local room and displays a QR code.
-4. Scan the QR code with the phone camera. The page opens from the TV's private LAN address.
-5. Add an audio file from the phone and test playback controls.
+1. Install the APK on the Android TV and start Sofa Radio TV once.
+2. Install the same APK on an Android phone, or build the native iOS app on a Mac and install it on an iPhone/iPad.
+3. Connect the TV and phone to the same non-guest home Wi-Fi network.
+4. Open Sofa Radio on the phone. It browses for the TV automatically and opens the local controller when the room is found.
+5. The TV also browses for native phone/controller announcements and shows how many controller apps it can see.
+6. If automatic discovery is unavailable on the router, scan the TV QR code and use the browser controller.
+
+Discovery uses Bonjour/mDNS multicast. Guest networks, client isolation, multicast filtering, or some mesh/router settings can prevent discovery or direct connections. There is no cloud or internet relay fallback.
+
+## Background room behavior
+
+The TV starts `RoomHostService` as an Android foreground service. The service, not the visible TV screen, owns the HTTP/WebSocket server, local queue, player and discovery sessions. Pressing Home or moving the TV app to the background does not intentionally stop the room server. Playback is paused when the TV screen leaves the foreground. The service is configured to be restarted by Android after ordinary process reclamation, and its room token and queue are stored locally.
+
+Android can still stop foreground services because of force-stop, device/vendor power management, reboot, or system policy. Automatic boot-start is not enabled. The app must be launched on the TV to start the room service.
 
 ## Send diagnostics from TV to your PC
 
 1. Run `SofaRadioDebugReceiver.exe` on the PC.
-2. Click **Запустить приёмник**. Note the private LAN IPv4 address and the pairing code shown in the window.
+2. Click **Запустить приёмник**. Note the private LAN IPv4 address and pairing code shown in the window.
 3. On the TV, open **Отправить диагностику на ПК**. Enter that IPv4 address and pairing code once.
 4. After pairing, the TV button sends the diagnostic ZIP with one click. Long-press the button to change the paired PC.
 5. The PC saves ZIPs in `~/SofaRadioDiagnostics`. Attach the ZIP to the Sofa Radio development conversation for analysis.
@@ -59,29 +79,29 @@ The desktop receiver listens on TCP port 8790 and accepts only private/local IP 
 
 The ZIP contains:
 - app, Android version and device model
-- room status, connected client count, queue count and playback state
+- room status, discovered/connected controller counts, queue count and playback state
 - local structured event/error logs and stack traces
 
-It does **not** contain audio, track names, room tokens, network IP addresses, or the saved music queue. Logs stay on the TV until the user explicitly presses the diagnostics-send button. The desktop receiver saves the ZIP locally; it does not upload it anywhere.
+It does **not** contain audio, track names, room tokens, network IP addresses, or the saved music queue. Logs stay on the TV until the user explicitly presses the diagnostics-send button. The desktop receiver saves ZIPs locally; it does not upload them anywhere.
 
 ## Network and privacy rules
 
-- Room traffic is local Wi-Fi only.
-- No Cloudflare Worker, Durable Object, R2, remote signaling server or cloud fallback is used.
-- The QR token authorizes access to the local room; anyone who can scan it and reach the TV on the same LAN can control the room.
+- Room traffic and discovery are local Wi-Fi only.
+- No Cloudflare Worker, Durable Object, R2, remote signaling server, analytics endpoint or cloud fallback is used.
+- The TV publishes its room token in the local mDNS service record to allow native phone apps to connect automatically. Devices able to browse the same trusted LAN can therefore discover the room token; use a trusted, non-guest home Wi-Fi network.
+- The QR token authorizes access to the local room; anyone who can reach the TV on the same LAN and obtain the token can control the room.
 - Audio is stored in the TV app's private storage.
 - The phone-to-TV upload currently has a 100 MiB per-file limit.
-- Router client isolation can prevent devices on the same Wi-Fi SSID from communicating.
-- Android's `INTERNET` manifest permission is used to open the local TCP listener and send the user-requested diagnostics ZIP to a private LAN receiver. The app does not send usage analytics or room traffic to a public server.
+- Router client isolation or multicast filtering can prevent discovery and device-to-device connections.
+- Android's `INTERNET` manifest permission is used for local TCP sockets and user-requested diagnostics transfer to a private LAN receiver. The app does not send room traffic or usage analytics to a public server.
 
-## Known limitations
+## Current implementation status and limitations
 
-- The initial host is Android TV only.
-- Phone control currently runs in the phone's browser using a page served directly by the TV.
-- Native Android/iOS controller apps and native mDNS discovery on phones are not implemented yet.
-- The TV host is an early foreground-activity prototype; closing the app or stopping its process ends the room. A robust background media service and boot/restart recovery remain to be done.
-- The current WebSocket protocol handles basic playback controls and state updates; it is not yet load-tested.
+- Android foreground-service and mDNS code has been added, but real Android TV/phone lifecycle and network behavior have not yet been device-tested.
+- The Android phone controller is native for discovery and uses the TV-hosted web UI for playback controls and uploads.
+- The iOS SwiftUI/Bonjour controller project has been added, but it has not yet been built with Xcode or tested on an iPhone/iPad.
+- The browser controller and native apps require the TV and phone to be reachable on the same LAN.
 - Audio codec support depends on the Android TV device.
-- Local HTTP is used inside the home LAN. This is a trusted-network prototype, not yet a hardened public-network service.
+- Local HTTP/WebSocket is used inside the home LAN. This is a trusted-network prototype, not a public-network service.
 
 No third-party music is bundled with this project.
