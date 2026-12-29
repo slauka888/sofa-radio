@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_no_local_address">У телевизора пока нет локального Wi‑Fi адреса. Установленные приложения смогут подключиться после возврата телевизора в сеть.</string>
+    <string name="tv_qr_address">QR для подключения и установки:\n%1$s\nЛокальный адрес комнаты (для ручного входа):\n%2$s</string>
+    <string name="tv_connected_device_counts">Подключено пультов: %1$d · Обнаружено приложений: %2$d</string>
+    <string name="tv_playing_track">▶ Сейчас играет: %1$s</string>
+    <string name="tv_selected_track">Ⅱ Сейчас выбрано: %1$s</string>
+    <string name="tv_add_audio_error">Ошибка добавления файла: %1$s</string>
+    <string name="diagnostics_preparing">Готовлю диагностический ZIP…</string>
+    <string name="diagnostics_sent">✓ Диагностика отправлена на компьютер по Wi‑Fi.</string>
+    <string name="diagnostics_send_failed">Не удалось передать ZIP. Проверьте Wi‑Fi, IP, код и Firewall ПК.</string>
+    <string name="phone_title">SOFA RADIO</string>
+    <string name="phone_searching">Ищем телевизор Sofa Radio в домашней Wi‑Fi сети…</string>
+    <string name="phone_connecting_to_tv">Подключаемся к %1$s напрямую по Wi‑Fi…</string>
+    <string name="phone_diagnostics_pc_hint">Запусти Sofa Radio Debug Receiver на компьютере. Введи его локальный IPv4-адрес и код сопряжения из окна программы.</string>
+</resources>
