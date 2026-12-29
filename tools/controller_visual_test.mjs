@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const htmlPath = path.resolve(here, '../android/app/src/main/assets/controller.html');
+const outputDir = path.resolve(here, '../artifacts/controller-visual');
+fs.mkdirSync(outputDir, { recursive: true });
+
+const previewState = {
+  currentTrack: 'Late Night Radio — A Long Evening Mix',
+  playing: true,
+  playbackRequested: true,
+  preparing: false,
+  currentIndex: 2,
+  queue: [
+    { title: 'Khruangbin — Friday Morning' },
+    { title: 'Men I Trust — Show Me How' },
+    { title: 'Tycho — A Walk' },
+    { title: 'Bonobo — Kerala' },
+    { title: 'Nujabes — Feather (feat. Cise Starr & Akin)' },
+    { title: 'Boards of Canada — Dayvan Cowboy' },
+    { title: 'Massive Attack — Teardrop' },
+    { title: 'Long Example Track Name That Must Wrap Without Breaking The Layout' }
+  ]
+};
+
+const browser = await chromium.launch({ headless: true });
+const errors = [];
+try {
+  const sizes = [
+    { name: '320x720', width: 320, height: 720 },
+    { name: '360x800', width: 360, height: 800 },
+    { name: '390x844', width: 390, height: 844 },
+    { name: '430x932', width: 430, height: 932 },
+    { name: '768x1024', width: 768, height: 1024 }
+  ];
+
+  for (const size of sizes) {
+    const page = await browser.newPage({
+      viewport: { width: size.width, height: size.height },
+      deviceScaleFactor: 1
+    });
+    page.on('pageerror', error => errors.push(size.name + ': ' + error.message));
+    await page.addInitScript(state => {
+      window.__SOFA_RADIO_TEST_STATE__ = state;
+      window.__SOFA_RADIO_SENT_COMMANDS__ = [];
+      class PreviewWebSocket {
+        static CONNECTING = 0;
+        static OPEN = 1;
+        static CLOSING = 2;
+        static CLOSED = 3;
+        constructor(url) {
+          this.url = url;
+          this.readyState = PreviewWebSocket.CONNECTING;
+          setTimeout(() => {
+            this.readyState = PreviewWebSocket.OPEN;
+            if (this.onopen) this.onopen();
+            setTimeout(() => {
+              if (this.onmessage) {
+                this.onmessage({
+                  data: JSON.stringify({
+                    type: 'state',
+                    state: window.__SOFA_RADIO_TEST_STATE__
+                  })
+                });
+              }
+            }, 25);
+          }, 20);
+        }
+        send(raw) {
+          try { window.__SOFA_RADIO_SENT_COMMANDS__.push(JSON.parse(raw)); }
+          catch (error) { window.__SOFA_RADIO_SENT_COMMANDS__.push({ raw }); }
+        }
+        close() {
+          this.readyState = PreviewWebSocket.CLOSED;
+          if (this.onclose) this.onclose();
+        }
+      }
+      window.WebSocket = PreviewWebSocket;
+    }, previewState);
+
+    await page.goto(pathToFileURL(htmlPath).href + '?token=visual-test');
+    await page.locator('#status-label').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.querySelector('#status').dataset.state === 'connected');
+    await page.waitForFunction(() => document.querySelectorAll('.track-row').length === 8);
+    assert.equal(await page.locator('#current').innerText(), previewState.currentTrack);
+    assert.equal(await page.locator('#queue-toggle').getAttribute('aria-expanded'), 'false');
+
+    const width = await page.evaluate(() => ({
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth
+    }));
+    assert.ok(width.document <= width.viewport, size.name + ' has horizontal overflow: ' + JSON.stringify(width));
+
+    await page.locator('[data-action="toggle"]').click();
+    const lastCommand = await page.evaluate(() => window.__SOFA_RADIO_SENT_COMMANDS__.at(-1));
+    assert.deepEqual(lastCommand, { action: 'toggle' }, 'Play/Pause must remain host-authoritative');
+
+    await page.screenshot({
+      path: path.join(outputDir, 'controller-' + size.name + '-closed.png'),
+      fullPage: true,
+      animations: 'disabled'
+    });
+
+    await page.locator('#queue-toggle').click();
+    assert.equal(await page.locator('#queue-toggle').getAttribute('aria-expanded'), 'true');
+    assert.equal(await page.locator('.track-row[aria-current="true"]').count(), 1);
+    assert.equal(await page.locator('.track-current').innerText(), 'СЕЙЧАС');
+    await page.screenshot({
+      path: path.join(outputDir, 'controller-' + size.name + '-queue-open.png'),
+      fullPage: true,
+      animations: 'disabled'
+    });
+
+    const layout = await page.evaluate(() => {
+      const player = document.querySelector('.player-card').getBoundingClientRect();
+      const toggle = document.querySelector('#queue-toggle').getBoundingClientRect();
+      const play = document.querySelector('#toggle-button').getBoundingClientRect();
+      return {
+        playerBottom: Math.round(player.bottom),
+        queueTop: Math.round(toggle.top),
+        playBottom: Math.round(play.bottom),
+        viewportHeight: window.innerHeight
+      };
+    });
+    assert.ok(layout.playBottom < layout.queueTop,
+      size.name + ' queue sheet overlaps primary controls: ' + JSON.stringify(layout));
+
+    await page.locator('#queue-toggle').click();
+    assert.equal(await page.locator('#queue-toggle').getAttribute('aria-expanded'), 'false');
+    await page.close();
+  }
+
+  assert.deepEqual(errors, [], 'Browser runtime errors were reported');
+  console.log('Controller visual checks passed for 5 viewport sizes.');
+  console.log('Screenshots saved to ' + outputDir);
+} finally {
+  await browser.close();
+}
