@@ -152,3 +152,53 @@ jobs:
           name: sofa-radio-android-tv-emulator-preview
           path: artifacts/android-tv/*.png
           if-no-files-found: warn
+
+  android-phone-emulator-preview:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: sofa-radio-tv-debug
+          path: artifacts/apk
+      - name: Enable KVM when available
+        shell: bash
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          else
+            echo "KVM is unavailable on this runner; emulator action will use its supported fallback."
+          fi
+      - name: Boot Android phone emulator and capture discovery screen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            mkdir -p artifacts/android-phone
+            test -s artifacts/apk/app-debug.apk
+            adb install -r artifacts/apk/app-debug.apk
+            adb shell am force-stop com.sofaradio.tv
+            adb shell am start -W -n com.sofaradio.tv/.MainActivity
+            sleep 6
+            adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.PhoneControllerActivity'
+            adb exec-out screencap -p > artifacts/android-phone/phone-discovery.png
+            test -s artifacts/android-phone/phone-discovery.png
+      - name: Upload Android phone emulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sofa-radio-android-phone-emulator-preview
+          path: artifacts/android-phone/*.png
+          if-no-files-found: warn
