@@ -82,6 +82,13 @@ public final class RoomProtocolUtilsTest {
     }
 
     @Test
+    public void queueSelectionAcceptsOnlyNonNegativeIndexes() {
+        assertTrue(RoomProtocolUtils.isValidQueueIndex(0));
+        assertTrue(RoomProtocolUtils.isValidQueueIndex(8));
+        assertFalse(RoomProtocolUtils.isValidQueueIndex(-1));
+    }
+
+    @Test
     public void onlyPlaybackTransportActionsAreAccepted() {
         assertTrue(RoomProtocolUtils.isTransportAction("play"));
         assertTrue(RoomProtocolUtils.isTransportAction("pause"));
