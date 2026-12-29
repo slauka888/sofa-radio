@@ -86,7 +86,7 @@ public final class PhoneControllerActivity extends Activity {
         title.setText("SOFA RADIO");
         title.setTextSize(26);
         title.setTextColor(0xffb5f36d);
-        title.setTypeface(null, 1);
+        title.setTypeface(null, Typeface.BOLD);
         root.addView(title);
 
         statusView = new TextView(this);
