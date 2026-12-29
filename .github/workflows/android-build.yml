@@ -278,8 +278,23 @@ jobs:
             PY
             adb exec-out screencap -p > artifacts/android-tv/tv-queue-visible.png
 
-            # Select a real queue row via the TV screen and verify the service handled it.
-            adb shell input tap 1100 540
+            # Select a real queue row using its actual Android UI bounds.
+            adb shell uiautomator dump /sdcard/sofa-window.xml >/dev/null
+            python3 - <<'PY'
+            import re, subprocess, xml.etree.ElementTree as ET
+            raw = subprocess.check_output(["adb", "shell", "cat", "/sdcard/sofa-window.xml"], text=True)
+            root = ET.fromstring(raw)
+            target = next((node for node in root.iter("node")
+                           if node.attrib.get("class") == "android.widget.Button"
+                           and "Khruangbin" in node.attrib.get("text", "")), None)
+            assert target is not None, "Selectable Khruangbin queue row is missing from the TV UI"
+            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", target.attrib.get("bounds", ""))
+            assert bounds, target.attrib
+            left, top, right, bottom = map(int, bounds.groups())
+            x, y = (left + right) // 2, (top + bottom) // 2
+            print(f"Selecting TV queue row at {x},{y}: {target.attrib.get('text')}")
+            subprocess.check_call(["adb", "shell", "input", "tap", str(x), str(y)])
+            PY
             sleep 3
             adb shell run-as com.sofaradio.tv sh -c "grep -q 'playback.queue_item_selected' files/diagnostics/events.jsonl"
             adb exec-out screencap -p > artifacts/android-tv/tv-queue-selected.png
