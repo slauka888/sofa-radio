@@ -195,6 +195,8 @@ public final class PhoneControllerActivity extends Activity {
                         if (isFinishing() || onboardingPanel == null) return;
                         onboardingPanel.setVisibility(View.VISIBLE);
                         webView.setVisibility(View.GONE);
+                        pageOpened = false;
+                        currentRoomUrl = "";
                         setStatus("Не удалось открыть пульт. Проверьте связь с телевизором и попробуйте снова.");
                     });
                 }

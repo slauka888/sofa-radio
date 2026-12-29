@@ -26,9 +26,9 @@ TV-host diagnostics remain the source for authoritative room events such as actu
 
 ## Visual work still to do
 
-1. Review the first automated previews and refine the compact phone remote; test gestures and text wrapping on a real Android WebView.
-2. Redesign the native phone discovery/onboarding screen so it shares the controller's visual system and does not leave a duplicate status panel above the embedded remote.
-3. Review and polish the Android TV Overview and Devices layouts; make sure the important queue/status content fits the 1080p safe area and remains navigable with D-pad focus.
+1. Refine the compact phone remote after reviewing its five-width screenshot set; the current checks use Chromium with a mocked room state. Validate font scaling, touch behavior and WebView differences on a real Android device.
+2. The native phone discovery screen has been condensed to two primary actions. After a TV is discovered, the onboarding panel now hides and the embedded remote takes the full viewport; a main-page load error returns to discovery. Verify the updated screen in the Android phone emulator artifact.
+3. Review and polish the Android TV Overview and Devices layouts; the first emulator screenshots show the queue below the initial 1080p viewport. Make key playback/queue state easier to see and keep all content navigable with D-pad focus.
 4. Review the desktop diagnostics receiver's Windows interface and error/confirmation states.
 5. Review iOS screens separately after Android interactions stabilize.
 
