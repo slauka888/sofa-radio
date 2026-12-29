@@ -180,6 +180,7 @@ jobs:
             set -euo pipefail
             mkdir -p artifacts/android-tv
             test -s artifacts/apk/app-debug.apk
+            python3 -m py_compile tools/android_tv_emulator_qa.py
             adb install -r artifacts/apk/app-debug.apk
 
             # Seed realistic queue and WAV media into the app-private test directory.
