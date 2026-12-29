@@ -16,33 +16,17 @@ The file must be served from the origin root:
 
 The QR landing page lives in the Sofa Radio project site at a subpath, but Android requires \`.well-known/assetlinks.json\` at the domain root. The root GitHub Pages site is the separate repository \`slauka888/slauka888.github.io\`.
 
-## Finalize after creating the release keystore
+## Publish the domain association file
 
-1. Follow [ANDROID_RELEASE_SIGNING.md](ANDROID_RELEASE_SIGNING.md) and create the permanent \`sofa-radio-release.jks\` with alias \`sofa-radio\`.
-2. Read its public SHA-256 certificate fingerprint:
+The permanent release keystore has been generated. Its public SHA-256 certificate fingerprint is:
 
-   \`\`\`bash
-   keytool -list -v -keystore sofa-radio-release.jks -alias sofa-radio
-   \`\`\`
+\`9B:E6:52:00:44:BB:98:D8:C1:34:3C:6C:C2:BB:D8:86:7D:97:C7:20:63:6E:EA:56:7B:9E:FB:F1:62:51:83:31\`
 
-3. Publish this JSON at \`.well-known/assetlinks.json\` in \`slauka888/slauka888.github.io\`, replacing the fingerprint placeholder with the exact colon-separated SHA-256 value:
+The matching complete JSON file is supplied as \`assetlinks.json\`. Publish it at \`.well-known/assetlinks.json\` in the separate profile website repository \`slauka888/slauka888.github.io\`. The exact public URL must be:
 
-   \`\`\`json
-   [
-     {
-       "relation": ["delegate_permission/common.handle_all_urls"],
-       "target": {
-         "namespace": "android_app",
-         "package_name": "com.sofaradio.tv",
-         "sha256_cert_fingerprints": [
-           "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
-         ]
-       }
-     }
-   ]
-   \`\`\`
+\`https://slauka888.github.io/.well-known/assetlinks.json\`
 
-4. Confirm the file is publicly served as JSON at the exact origin-root URL above.
+The fingerprint is public and is not a secret. The keystore and its passwords must stay private. The GitHub connection available in this session could read the profile website repository but rejected writes to it, so this one public file still needs to be added through that repository's GitHub web UI or another authorized write method.
 
 Once Android verifies the association, scanning the QR with the app installed opens Sofa Radio directly, without first displaying the web page. When the app is not installed, the QR opens the landing page, which immediately sends Android to the stable APK download URL. Android's normal install confirmation remains required.
 
