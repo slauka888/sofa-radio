@@ -293,6 +293,7 @@ public final class MainActivity extends Activity {
             };
             nsdManager.registerService(service, NsdManager.PROTOCOL_DNS_SD, registrationListener);
         } catch (Exception e) {
+            diagnostics.error("mdns.registration_exception", e);
             if (statusView != null) statusView.setText("QR-подключение доступно; mDNS не запущен.");
         }
     }
@@ -383,7 +384,10 @@ public final class MainActivity extends Activity {
 
     private void restoreQueue() {
         File file = new File(getFilesDir(), "room-queue.json");
-        if (!file.exists()) return;
+        if (!file.exists()) {
+            diagnostics.info("queue.restore_empty");
+            return;
+        }
         try (FileInputStream input = new FileInputStream(file)) {
             byte[] bytes = new byte[(int) file.length()];
             int length = input.read(bytes);
@@ -397,7 +401,9 @@ public final class MainActivity extends Activity {
                 }
             }
             currentIndex = Math.min(saved.optInt("currentIndex", 0), queue.size() - 1);
+            diagnostics.info("queue.restored_" + queue.size());
         } catch (Exception ignored) {
+            diagnostics.error("queue.restore_failed", ignored);
             queue.clear();
             currentIndex = -1;
         }
@@ -419,7 +425,9 @@ public final class MainActivity extends Activity {
             try (FileOutputStream output = new FileOutputStream(new File(getFilesDir(), "room-queue.json"))) {
                 output.write(saved.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception error) {
+            diagnostics.error("queue.save_failed", error);
+        }
     }
 
     private void startPlayback() {
@@ -445,7 +453,7 @@ public final class MainActivity extends Activity {
             });
             player.setOnCompletionListener(mp -> runOnUiThread(this::nextTrack));
             player.setOnErrorListener((mp, what, extra) -> {
-                diagnostics.warn("playback.media_player_error");
+                diagnostics.warn("playback.media_player_error_" + what + "_" + extra);
                 runOnUiThread(() -> statusView.setText("Не удалось воспроизвести этот файл."));
                 return true;
             });
@@ -473,12 +481,14 @@ public final class MainActivity extends Activity {
 
     private void nextTrack() {
         if (queue.isEmpty()) return;
+        diagnostics.info("playback.next_requested");
         int next = currentIndex < 0 ? 0 : (currentIndex + 1) % queue.size();
         playIndex(next);
     }
 
     private void previousTrack() {
         if (queue.isEmpty()) return;
+        diagnostics.info("playback.previous_requested");
         int previous = currentIndex <= 0 ? queue.size() - 1 : currentIndex - 1;
         playIndex(previous);
     }
