@@ -302,7 +302,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         nowPlayingView.setMaxLines(2);
         playerCard.addView(nowPlayingView);
         playbackStateView = text("Комната готова к воспроизведению",
-                compactHeight ? 11 : 14, Color.rgb(167, 184, 193));
+                compactTvLayout ? 11 : 14, Color.rgb(167, 184, 193));
         playbackStateView.setPadding(0, 0, 0, dp(compactHeight ? 7 : 16));
         playerCard.addView(playbackStateView);
 
@@ -670,13 +670,13 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
             track.setTag(index);
             track.setActivated(current);
             track.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-            track.setTextSize(compactHeight ? 11 : 14);
+            track.setTextSize(compactTvLayout ? 11 : 14);
             track.setMaxLines(2);
             track.setContentDescription("Воспроизвести трек " + (i + 1) + ": " + titles.get(i));
             track.setOnClickListener(v -> service.playQueueItem(index));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(compactHeight ? 46 : 56));
-            params.setMargins(0, 0, 0, dp(compactHeight ? 3 : 6));
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(compactTvLayout ? 46 : 56));
+            params.setMargins(0, 0, 0, dp(compactTvLayout ? 3 : 6));
             queueList.addView(track, params);
             if (index == 0 && nextTrackButton != null) {
                 nextTrackButton.setNextFocusRightId(track.getId());
