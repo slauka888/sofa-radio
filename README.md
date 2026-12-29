@@ -39,9 +39,9 @@ The same Android app package opens the TV room host on Android TV and the auto-d
 - Release workflow: push a version tag such as `v0.3.0`; **Publish Sofa Radio Android APK** builds a signed APK and attaches it to a GitHub Release under the stable filename `sofa-radio.apk`.
 - The TV displays one universal QR in its **Устройства** tab. The connection page opens the installed Android app or falls back to the direct APK download. Android still requires its normal user confirmation to install a sideloaded APK.
 
-Before the first public release, configure a persistent signing key in GitHub repository **Settings → Secrets and variables → Actions**. Generate a private keystore locally and store its base64 contents as `SOFA_RELEASE_KEYSTORE_BASE64`; add `SOFA_RELEASE_STORE_PASSWORD`, `SOFA_RELEASE_KEY_ALIAS` and `SOFA_RELEASE_KEY_PASSWORD` as separate secrets. Do not commit or share the keystore. Keeping the same signing key is necessary so future versions can update in place without deleting the app's private music and queue data.
+Before the first public release, follow [the Android release signing guide](docs/ANDROID_RELEASE_SIGNING.md). A persistent private keystore must be stored in GitHub Actions secrets; it is never committed. Keeping the same signing key allows future versions to update in place without deleting the app's private music and queue data.
 
-The release workflow deliberately stops when these signing secrets are missing. The QR landing page and stable download URL are already in the source, but the direct APK URL becomes active only after the first signed GitHub Release is published.
+The release workflow deliberately stops when the signing secrets are missing. The QR landing page and stable download URL are already in the source, but the direct APK URL becomes active only after the first signed GitHub Release is published.
 
 ### Native iOS controller
 
