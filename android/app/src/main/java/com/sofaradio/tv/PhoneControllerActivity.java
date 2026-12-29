@@ -220,7 +220,9 @@ public final class PhoneControllerActivity extends Activity {
             discoveryListener = null;
         }
         resolving.set(false);
-        pageOpened = false;
+        // Preserve an already loaded WebView when discovery is restarted after a
+        // temporary system activity (for example, selecting an audio file).
+        if (currentRoomUrl.isEmpty()) pageOpened = false;
         discoveryListener = new NsdManager.DiscoveryListener() {
             @Override public void onDiscoveryStarted(String type) {
                 diagnostics.info("mdns.tv_discovery_started");
