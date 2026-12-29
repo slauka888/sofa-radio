@@ -2,8 +2,12 @@ name: Publish Sofa Radio Android APK
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
+    paths:
+      - '.release/publish-v0.5.0'
   workflow_dispatch:
     inputs:
       release_tag:
@@ -42,7 +46,7 @@ jobs:
 
       - name: Validate release tag
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || 'v0.5.0' }}
         shell: bash
         run: |
           if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -72,7 +76,7 @@ jobs:
 
       - name: Set app version from release tag
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || 'v0.5.0' }}
         shell: bash
         run: |
           VERSION="${RELEASE_TAG#v}"
@@ -117,7 +121,7 @@ jobs:
       - name: Verify APK signature and package metadata
         env:
           EXPECTED_CERT_SHA256: "9B:E6:52:00:44:BB:98:D8:C1:34:3C:6C:C2:BB:D8:86:7D:97:C7:20:63:6E:EA:56:7B:9E:FB:F1:62:51:83:31"
-          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || 'v0.5.0' }}
         shell: bash
         run: |
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
@@ -146,8 +150,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: Sofa Radio ${{ inputs.release_tag || github.ref_name }}
-          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          name: Sofa Radio ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || 'v0.5.0' }}
+          tag_name: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || 'v0.5.0' }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: release/sofa-radio.apk
