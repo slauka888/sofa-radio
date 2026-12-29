@@ -56,6 +56,9 @@ final class RoomDiscovery: NSObject, ObservableObject, NetServiceBrowserDelegate
     @Published private(set) var roomURL: URL?
 
     private let browser = NetServiceBrowser()
+    private let pathQueue = DispatchQueue(label: "com.sofaradio.controller.network")
+    private var pathMonitor: NWPathMonitor?
+    private var wifiPathSatisfied: Bool?
     private var listener: NWListener?
     private var phoneService: NetService?
     private var candidateServices: [String: NetService] = [:]
@@ -72,8 +75,51 @@ final class RoomDiscovery: NSObject, ObservableObject, NetServiceBrowserDelegate
         started = true
         roomURL = nil
         status = "Ищем телевизор Sofa Radio в домашней Wi-Fi сети…"
+        startNetworkMonitor()
+        startBonjourDiscovery()
+    }
+
+    private func startNetworkMonitor() {
+        let monitor = NWPathMonitor(requiredInterfaceType: .wifi)
+        pathMonitor = monitor
+        monitor.pathUpdateHandler = { [weak self] path in
+            let available = path.status == .satisfied
+            DispatchQueue.main.async {
+                guard let self = self, self.started else { return }
+                if self.wifiPathSatisfied == available { return }
+                self.wifiPathSatisfied = available
+                if available {
+                    self.restartBonjourDiscovery()
+                } else {
+                    self.stopBonjourDiscovery()
+                    self.roomURL = nil
+                    self.status = "iPhone отключился от Wi-Fi. Ожидаем домашнюю сеть…"
+                }
+            }
+        }
+        monitor.start(queue: pathQueue)
+    }
+
+    private func startBonjourDiscovery() {
         startPhonePresence()
         browser.searchForServices(ofType: "_sofaradio._tcp.", inDomain: "local.")
+    }
+
+    private func restartBonjourDiscovery() {
+        stopBonjourDiscovery()
+        roomURL = nil
+        status = "Ищем телевизор Sofa Radio в домашней Wi-Fi сети…"
+        startBonjourDiscovery()
+    }
+
+    private func stopBonjourDiscovery() {
+        browser.stop()
+        phoneService?.stop()
+        phoneService = nil
+        listener?.cancel()
+        listener = nil
+        candidateServices.removeAll()
+        resolvedServiceNames.removeAll()
     }
 
     func restartSearch() {
@@ -189,13 +235,10 @@ final class RoomDiscovery: NSObject, ObservableObject, NetServiceBrowserDelegate
     func stop() {
         guard started else { return }
         started = false
-        browser.stop()
-        phoneService?.stop()
-        phoneService = nil
-        listener?.cancel()
-        listener = nil
-        candidateServices.removeAll()
-        resolvedServiceNames.removeAll()
+        stopBonjourDiscovery()
+        pathMonitor?.cancel()
+        pathMonitor = nil
+        wifiPathSatisfied = nil
     }
 }
 
