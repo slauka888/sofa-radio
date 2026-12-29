@@ -2,6 +2,7 @@ package com.sofaradio.tv;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.graphics.Typeface;
 import android.content.Intent;
 import android.net.Uri;
 import android.net.ConnectivityManager;
