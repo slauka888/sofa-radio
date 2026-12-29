@@ -1,6 +1,7 @@
 package com.sofaradio.tv;
 
 import android.app.Activity;
+import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.graphics.Typeface;
 import android.content.Intent;
@@ -78,6 +79,7 @@ public final class PhoneControllerActivity extends Activity {
         buildUi();
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -85,14 +87,14 @@ public final class PhoneControllerActivity extends Activity {
         root.setBackgroundColor(0xff101018);
 
         TextView title = new TextView(this);
-        title.setText("SOFA RADIO");
+        title.setText(R.string.phone_title);
         title.setTextSize(26);
         title.setTextColor(0xffb5f36d);
         title.setTypeface(null, Typeface.BOLD);
         root.addView(title);
 
         statusView = new TextView(this);
-        statusView.setText("Ищем телевизор Sofa Radio в домашней Wi-Fi сети…");
+        statusView.setText(R.string.phone_searching);
         statusView.setTextSize(16);
         statusView.setTextColor(0xffffffff);
         statusView.setPadding(0, 18, 0, 18);
@@ -382,7 +384,7 @@ public final class PhoneControllerActivity extends Activity {
             pageOpened = true;
             currentRoomUrl = url;
             diagnostics.info(reconnect ? "phone.room_address_refreshed" : "phone.room_controller_opened");
-            statusView.setText("Подключаемся к " + serviceName + " напрямую по Wi-Fi…");
+            statusView.setText(getString(R.string.phone_connecting_to_tv, serviceName));
             webView.setVisibility(View.VISIBLE);
             webView.loadUrl(url);
         });
@@ -433,7 +435,7 @@ public final class PhoneControllerActivity extends Activity {
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(22, 8, 22, 0);
         TextView hint = new TextView(this);
-        hint.setText("Запусти Sofa Radio Debug Receiver на компьютере. Введи его локальный IPv4-адрес и код сопряжения из окна программы.");
+        hint.setText(R.string.phone_diagnostics_pc_hint);
         hint.setTextColor(0xffcccccc);
         form.addView(hint);
         EditText address = new EditText(this);
@@ -513,7 +515,7 @@ public final class PhoneControllerActivity extends Activity {
     }
 
     private void sendDiagnosticsToPc(String host, String pin) {
-        if (statusView != null) statusView.setText("Готовлю диагностический ZIP…");
+        if (statusView != null) statusView.setText(R.string.diagnostics_preparing);
         JSONObject summary = buildPhoneDiagnosticsSummary();
         diagnosticExecutor.execute(() -> {
             File archive = new File(getCacheDir(), "sofa-radio-phone-diagnostics.zip");
