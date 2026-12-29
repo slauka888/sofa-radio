@@ -17,7 +17,6 @@ function adb(args, options = {}) {
 
 function screenshot(name) {
   const png = execFileSync('adb', ['exec-out', 'screencap', '-p'], {
-    encoding: 'buffer',
     maxBuffer: 32 * 1024 * 1024,
     timeout: 30000
   });
