@@ -17,6 +17,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 public final class LocalRoomServer extends NanoWSD {
     public interface Listener {
@@ -27,6 +31,21 @@ public final class LocalRoomServer extends NanoWSD {
     }
 
     private static final long MAX_UPLOAD_BYTES = RoomProtocolUtils.MAX_UPLOAD_BYTES;
+    private static final long HEARTBEAT_INTERVAL_SECONDS = 15L;
+    private static final byte[] HEARTBEAT_PAYLOAD =
+            "sofa-radio-heartbeat".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    private final ExecutorService socketIoExecutor = Executors.newCachedThreadPool(runnable -> {
+        Thread thread = new Thread(runnable, "SofaRadio-WebSocket-IO");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final ScheduledExecutorService heartbeatScheduler =
+            Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "SofaRadio-WebSocket-Heartbeat");
+                thread.setDaemon(true);
+                return thread;
+            });
+    private volatile boolean heartbeatStarted;
     private final Context context;
     private final String roomToken;
     private final File musicDirectory;
@@ -64,10 +83,12 @@ public final class LocalRoomServer extends NanoWSD {
 
             @Override
             protected void onClose(WebSocketFrame.CloseCode code, String reason, boolean initiatedByRemote) {
-                clients.remove(this);
+                boolean wasConnected = clients.remove(this);
                 clientNames.remove(this);
-                diagnostics.info("websocket.client_disconnected");
-                listener.onClientsChanged();
+                if (wasConnected) {
+                    diagnostics.info("websocket.client_disconnected");
+                    listener.onClientsChanged();
+                }
             }
 
             @Override
@@ -92,14 +113,16 @@ public final class LocalRoomServer extends NanoWSD {
             }
 
             @Override
-            protected void onPong(WebSocketFrame frame) { }
+            protected void onPong(WebSocketFrame frame) {
+                // The browser/WebView automatically answers server Ping frames with Pong.
+            }
 
             @Override
             protected void onException(IOException exception) {
-                clients.remove(this);
+                boolean wasConnected = clients.remove(this);
                 clientNames.remove(this);
                 diagnostics.error("websocket.client_error", exception);
-                listener.onClientsChanged();
+                if (wasConnected) listener.onClientsChanged();
             }
         };
     }
@@ -238,14 +261,56 @@ public final class LocalRoomServer extends NanoWSD {
     }
 
     private void sendStateTo(WebSocket client) {
+        if (!client.isOpen()) return;
         try {
-            JSONObject event = new JSONObject();
-            event.put("type", "state");
-            event.put("state", listener.snapshot());
-            client.send(event.toString());
-        } catch (Exception error) {
-            diagnostics.error("websocket.state_send_failed", error);
+            socketIoExecutor.execute(() -> {
+                try {
+                    synchronized (client) {
+                        if (!client.isOpen()) return;
+                        JSONObject event = new JSONObject();
+                        event.put("type", "state");
+                        event.put("state", listener.snapshot());
+                        client.send(event.toString());
+                    }
+                } catch (Exception error) {
+                    diagnostics.error("websocket.state_send_failed", error);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // The server is shutting down; do not block the Android main thread.
         }
+    }
+
+    /** Starts a server-to-browser heartbeat so NanoWSD's blocking read does not idle out. */
+    public synchronized void startHeartbeat() {
+        if (heartbeatStarted) return;
+        heartbeatStarted = true;
+        heartbeatScheduler.scheduleAtFixedRate(() -> {
+            for (WebSocket client : clients) {
+                if (!client.isOpen()) continue;
+                try {
+                    socketIoExecutor.execute(() -> {
+                        try {
+                            synchronized (client) {
+                                if (client.isOpen()) client.ping(HEARTBEAT_PAYLOAD);
+                            }
+                        } catch (IOException error) {
+                            diagnostics.error("websocket.ping_failed", error);
+                        }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                    // The socket writer is shutting down.
+                }
+            }
+        }, HEARTBEAT_INTERVAL_SECONDS, HEARTBEAT_INTERVAL_SECONDS, TimeUnit.SECONDS);
+        diagnostics.info("websocket.heartbeat_started");
+    }
+
+    @Override
+    public void stop() {
+        heartbeatScheduler.shutdownNow();
+        socketIoExecutor.shutdownNow();
+        super.stop();
     }
 
     public void broadcastState() {
