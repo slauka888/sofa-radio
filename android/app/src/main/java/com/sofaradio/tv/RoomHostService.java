@@ -201,6 +201,13 @@ public final class RoomHostService extends Service {
                 @Override public void onUploaded(File file) {
                     mainHandler.post(() -> addTrack(file, stripExtension(file.getName())));
                 }
+                @Override public void onClientsChanged() {
+                    mainHandler.post(() -> {
+                        stateVersion++;
+                        if (server != null) server.broadcastState();
+                        notifyObserver();
+                    });
+                }
             }, diagnostics);
             server.start(5000, false);
             status = "Комната работает в локальной сети";
@@ -499,6 +506,15 @@ public final class RoomHostService extends Service {
                     ? queue.get(currentIndex).title : "");
             state.put("queue", tracks);
             state.put("clients", server == null ? 0 : server.getClientCount());
+            JSONArray connectedDevices = new JSONArray();
+            if (server != null) {
+                for (String name : server.getConnectedClientNames()) {
+                    JSONObject device = new JSONObject();
+                    device.put("name", name);
+                    connectedDevices.put(device);
+                }
+            }
+            state.put("connectedDevices", connectedDevices);
             state.put("discoveredPhones", discoveredPhones.size());
         } catch (JSONException ignored) { }
         return state;
@@ -541,6 +557,9 @@ public final class RoomHostService extends Service {
     public synchronized String getStatus() { return status; }
     public synchronized boolean isRoomRunning() { return server != null; }
     public synchronized int getClientCount() { return server == null ? 0 : server.getClientCount(); }
+    public synchronized ArrayList<String> getConnectedClientNames() {
+        return server == null ? new ArrayList<>() : server.getConnectedClientNames();
+    }
     public int getDiscoveredPhoneCount() { return discoveredPhones.size(); }
     public synchronized int getQueueCount() { return queue.size(); }
     public synchronized int getCurrentIndex() { return currentIndex; }
