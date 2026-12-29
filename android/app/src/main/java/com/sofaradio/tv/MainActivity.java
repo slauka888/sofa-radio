@@ -142,12 +142,6 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     }
 
     @Override
-    protected void onDestroy() {
-        if (appUpdateHelper != null) appUpdateHelper.onDestroy();
-        super.onDestroy();
-    }
-
-    @Override
     public void onBackPressed() {
         if (devicesPanelSelected) {
             showPanel(false);
@@ -719,6 +713,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
     @Override
     protected void onDestroy() {
+        if (appUpdateHelper != null) appUpdateHelper.onDestroy();
         if (roomService != null) roomService.detachObserver(this);
         if (serviceBound) {
             try { unbindService(serviceConnection); } catch (Exception ignored) { }
