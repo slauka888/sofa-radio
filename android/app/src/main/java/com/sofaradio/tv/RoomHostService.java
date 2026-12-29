@@ -17,6 +17,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.util.AtomicFile;
 import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -29,6 +30,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.net.Inet4Address;
 import java.net.NetworkInterface;
 import java.security.SecureRandom;
@@ -72,6 +74,7 @@ public final class RoomHostService extends Service {
     private DiagnosticsLog diagnostics;
     private LocalRoomServer server;
     private MediaPlayer player;
+    private boolean playbackRequested;
     private int currentIndex = -1;
     private long stateVersion;
     private String roomToken;
@@ -354,15 +357,18 @@ public final class RoomHostService extends Service {
     }
 
     private synchronized void restoreQueue() {
-        File file = new File(getFilesDir(), "room-queue.json");
-        if (!file.exists()) {
+        File queueFile = new File(getFilesDir(), "room-queue.json");
+        AtomicFile atomicFile = new AtomicFile(queueFile);
+        if (!queueFile.exists()) {
             diagnostics.info("queue.restore_empty");
             return;
         }
-        try (FileInputStream input = new FileInputStream(file)) {
-            byte[] bytes = new byte[(int) file.length()];
-            int length = input.read(bytes);
-            JSONObject saved = new JSONObject(new String(bytes, 0, Math.max(length, 0),
+        try (FileInputStream input = atomicFile.openRead();
+             ByteArrayOutputStream buffer = new ByteArrayOutputStream()) {
+            byte[] chunk = new byte[4096];
+            int read;
+            while ((read = input.read(chunk)) != -1) buffer.write(chunk, 0, read);
+            JSONObject saved = new JSONObject(new String(buffer.toByteArray(),
                     java.nio.charset.StandardCharsets.UTF_8));
             JSONArray tracks = saved.optJSONArray("queue");
             if (tracks != null) {
@@ -385,6 +391,8 @@ public final class RoomHostService extends Service {
 
     private synchronized void saveQueue() {
         JSONArray tracks = new JSONArray();
+        AtomicFile atomicFile = new AtomicFile(new File(getFilesDir(), "room-queue.json"));
+        FileOutputStream output = null;
         try {
             for (Track track : queue) {
                 JSONObject item = new JSONObject();
@@ -396,16 +404,20 @@ public final class RoomHostService extends Service {
             JSONObject saved = new JSONObject();
             saved.put("queue", tracks);
             saved.put("currentIndex", currentIndex);
-            try (FileOutputStream output = new FileOutputStream(new File(getFilesDir(), "room-queue.json"))) {
-                output.write(saved.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            }
+            byte[] payload = saved.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            output = atomicFile.startWrite();
+            output.write(payload);
+            atomicFile.finishWrite(output);
+            output = null;
         } catch (Exception error) {
+            if (output != null) atomicFile.failWrite(output);
             diagnostics.error("queue.save_failed", error);
         }
     }
 
     public synchronized void startPlayback() {
         if (queue.isEmpty()) return;
+        playbackRequested = true;
         if (currentIndex < 0) currentIndex = 0;
         playIndex(currentIndex);
     }
@@ -413,6 +425,7 @@ public final class RoomHostService extends Service {
     private synchronized void playIndex(int index) {
         if (index < 0 || index >= queue.size()) return;
         currentIndex = index;
+        playbackRequested = true;
         releasePlayer();
         player = new MediaPlayer();
         try {
@@ -422,12 +435,26 @@ public final class RoomHostService extends Service {
                     .build());
             player.setDataSource(queue.get(index).file.getAbsolutePath());
             player.setOnPreparedListener(mp -> {
+                if (mp != player) {
+                    try { mp.release(); } catch (Exception ignored) { }
+                    return;
+                }
                 diagnostics.info("playback.track_prepared");
-                mp.start();
+                if (playbackRequested) {
+                    try {
+                        mp.start();
+                        diagnostics.info("playback.track_started");
+                    } catch (Exception error) {
+                        playbackRequested = false;
+                        status = "Не удалось запустить воспроизведение";
+                        diagnostics.error("playback.start_after_prepare_failed", error);
+                    }
+                }
                 publishState();
             });
             player.setOnCompletionListener(mp -> mainHandler.post(this::nextTrack));
             player.setOnErrorListener((mp, what, extra) -> {
+                playbackRequested = false;
                 diagnostics.warn("playback.media_player_error_" + what + "_" + extra);
                 status = "Не удалось воспроизвести этот файл";
                 notifyObserver();
@@ -439,28 +466,31 @@ public final class RoomHostService extends Service {
             status = "Ошибка запуска воспроизведения";
             releasePlayer();
         }
-        saveQueue();
         publishState();
     }
 
     public synchronized void togglePlayback() {
-        if (isPlaying()) pausePlayback(); else startPlayback();
+        if (playbackRequested) pausePlayback(); else startPlayback();
     }
 
     public synchronized void pausePlayback() {
+        boolean wasRequested = playbackRequested;
+        playbackRequested = false;
         if (isPlaying()) {
             try { player.pause(); } catch (Exception ignored) { }
         }
-        diagnostics.info("playback.paused");
+        if (wasRequested) diagnostics.info("playback.paused");
         publishState();
     }
 
     public synchronized void pauseForBackground() {
+        boolean wasRequested = playbackRequested;
+        playbackRequested = false;
         if (isPlaying()) {
             try { player.pause(); } catch (Exception ignored) { }
-            diagnostics.info("playback.paused_when_tv_app_backgrounded");
-            publishState();
         }
+        if (wasRequested) diagnostics.info("playback.paused_when_tv_app_backgrounded");
+        if (wasRequested) publishState();
     }
 
     public synchronized void nextTrack() {
