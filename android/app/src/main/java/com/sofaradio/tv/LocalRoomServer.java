@@ -161,13 +161,15 @@ public final class LocalRoomServer extends NanoWSD {
         }
 
         Map<String, String> tempFiles = new HashMap<>();
+        File tempFile = null;
+        File destination = null;
+        boolean stored = false;
         try {
             session.parseBody(tempFiles);
             String tempPath = tempFiles.get("file");
             if (tempPath == null) return badRequest("No audio file received.");
-            File tempFile = new File(tempPath);
+            tempFile = new File(tempPath);
             if (!tempFile.isFile() || !RoomProtocolUtils.isValidUploadSize(tempFile.length())) {
-                tempFile.delete();
                 return badRequest("Invalid audio file size.");
             }
 
@@ -176,24 +178,23 @@ public final class LocalRoomServer extends NanoWSD {
             String safeName = RoomProtocolUtils.sanitizeFileName(originalName);
             if (safeName.isEmpty()) safeName = "audio-file";
             if (!RoomProtocolUtils.isAudioExtension(safeName)) {
-                tempFile.delete();
                 return badRequest("Unsupported audio extension.");
             }
 
             if (!musicDirectory.exists() && !musicDirectory.mkdirs()) {
-                tempFile.delete();
                 return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Cannot create music folder");
             }
-            File destination = new File(musicDirectory, System.currentTimeMillis() + "_" + safeName);
+            destination = new File(musicDirectory, System.currentTimeMillis() + "_" + safeName);
             try (java.io.FileInputStream input = new java.io.FileInputStream(tempFile);
                  java.io.FileOutputStream output = new java.io.FileOutputStream(destination)) {
                 byte[] buffer = new byte[64 * 1024];
                 int read;
                 while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                output.getFD().sync();
             }
-            tempFile.delete();
-            diagnostics.info("audio.uploaded");
             listener.onUploaded(destination);
+            stored = true;
+            diagnostics.info("audio.uploaded");
 
             JSONObject result = new JSONObject();
             result.put("ok", true);
@@ -204,6 +205,9 @@ public final class LocalRoomServer extends NanoWSD {
         } catch (Exception e) {
             diagnostics.error("audio.upload_failed", e);
             return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Upload failed.");
+        } finally {
+            if (tempFile != null && tempFile.exists()) tempFile.delete();
+            if (!stored && destination != null && destination.exists()) destination.delete();
         }
     }
 
