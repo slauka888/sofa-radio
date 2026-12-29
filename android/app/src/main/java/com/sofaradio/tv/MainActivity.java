@@ -14,6 +14,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
+import android.text.TextUtils;
+import android.util.DisplayMetrics;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -62,7 +64,8 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     private TextView addressView;
     private TextView nowPlayingView;
     private TextView playbackStateView;
-    private TextView queueView;
+    private LinearLayout queueList;
+    private ScrollView queueScroll;
     private TextView deviceSummaryView;
     private TextView connectedDevicesView;
     private ImageView qrView;
@@ -191,9 +194,15 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
 
+        DisplayMetrics displayMetrics = getResources().getDisplayMetrics();
+        int screenWidthDp = Math.round(displayMetrics.widthPixels / displayMetrics.density);
+        int screenHeightDp = Math.round(displayMetrics.heightPixels / displayMetrics.density);
+        int horizontalInsetDp = Math.max(18, Math.min(36, Math.round(screenWidthDp * 0.022f)));
+        int queueHeightDp = Math.max(250, Math.min(420, Math.round(screenHeightDp * 0.38f)));
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(40), dp(24), dp(40), dp(22));
+        root.setPadding(dp(horizontalInsetDp), dp(18), dp(horizontalInsetDp), dp(16));
         root.setBackgroundColor(Color.rgb(10, 15, 21));
         scroll.addView(root);
 
@@ -220,7 +229,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         statusView = text("Запускаем комнату…", 14, Color.rgb(207, 242, 163));
         statusView.setTypeface(null, Typeface.BOLD);
         statusView.setMaxLines(2);
-        statusView.setMaxWidth(dp(680));
+        statusView.setMaxWidth(dp(560));
         statusView.setPadding(dp(16), dp(10), dp(16), dp(10));
         statusView.setBackground(pillBackground(Color.rgb(30, 43, 33), Color.rgb(67, 92, 57)));
         header.addView(statusView);
@@ -239,10 +248,10 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         tabs.setPadding(0, 0, 0, dp(14));
         overviewTab = button("Обзор", false);
         devicesTab = button("Устройства", false);
-        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(dp(190), dp(50));
+        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(0, dp(50), 1f);
         tabParams.setMargins(0, 0, dp(10), 0);
         tabs.addView(overviewTab, tabParams);
-        tabs.addView(devicesTab, new LinearLayout.LayoutParams(dp(190), dp(50)));
+        tabs.addView(devicesTab, new LinearLayout.LayoutParams(0, dp(50), 1f));
         root.addView(tabs);
 
         overviewPanel = new LinearLayout(this);
@@ -309,7 +318,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         updateButton.setContentDescription("Проверить обновление Sofa Radio");
         updateButton.setOnClickListener(v -> appUpdateHelper.checkForUpdates());
         LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(58), 1f);
-        actionParams.setMargins(0, 0, dp(8), 0);
+        actionParams.setMargins(0, 0, dp(6), 0);
         actionRow.addView(add, actionParams);
         actionRow.addView(diagnosticsButton, actionParams);
         actionRow.addView(updateButton, new LinearLayout.LayoutParams(0, dp(58), 1f));
@@ -350,31 +359,25 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         LinearLayout queueCard = card();
         LinearLayout.LayoutParams queueCardParams = new LinearLayout.LayoutParams(0,
-                dp(462), 0.85f);
+                dp(queueHeightDp), 0.85f);
         dashboardRow.addView(queueCard, queueCardParams);
         TextView queueTitle = text("ОЧЕРЕДЬ ВОСПРОИЗВЕДЕНИЯ", 12, Color.rgb(173, 190, 165));
         queueTitle.setTypeface(null, Typeface.BOLD);
         queueTitle.setLetterSpacing(0.12f);
         queueCard.addView(queueTitle);
-        queueView = text("Очередь пока пуста", 15, Color.rgb(221, 228, 233));
-        queueView.setLineSpacing(dp(3), 1.0f);
-        queueView.setPadding(0, dp(12), 0, dp(8));
-        ScrollView queueScroll = new ScrollView(this);
+
+        queueScroll = new ScrollView(this);
         queueScroll.setFillViewport(false);
         queueScroll.setVerticalScrollBarEnabled(true);
         queueScroll.setClipToPadding(false);
-        queueScroll.setFocusable(true);
-        queueScroll.setFocusableInTouchMode(false);
+        queueScroll.setFocusable(false);
         queueScroll.setId(View.generateViewId());
-        queueScroll.setPadding(dp(4), dp(4), dp(4), dp(4));
-        queueScroll.setOnFocusChangeListener((view, focused) -> {
-            queueScroll.setBackground(focused
-                    ? pillBackground(Color.TRANSPARENT, Color.WHITE) : null);
-        });
-        next.setNextFocusRightId(queueScroll.getId());
-        queueScroll.setNextFocusLeftId(next.getId());
-        queueScroll.addView(queueView, new ScrollView.LayoutParams(
+        queueScroll.setPadding(dp(4), dp(6), dp(4), dp(4));
+        queueList = new LinearLayout(this);
+        queueList.setOrientation(LinearLayout.VERTICAL);
+        queueScroll.addView(queueList, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        next.setNextFocusRightId(queueScroll.getId());
         queueCard.addView(queueScroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -517,8 +520,12 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         button.setAllCaps(false);
         button.setFocusable(true);
         button.setFocusableInTouchMode(false);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
         button.setMinHeight(dp(52));
-        button.setPadding(dp(16), dp(8), dp(16), dp(8));
+        button.setMaxLines(2);
+        button.setEllipsize(TextUtils.TruncateAt.END);
+        button.setPadding(dp(12), dp(6), dp(12), dp(6));
 
         int[][] states = new int[][] {
                 new int[] { android.R.attr.state_focused },
@@ -601,14 +608,41 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         String playbackLabel = service.getPlaying() ? "Сейчас воспроизводится"
                 : service.getPlaybackRequested() ? "Подготавливаем воспроизведение" : "Пауза · готово к запуску";
         playbackStateView.setText(playbackLabel);
+
         ArrayList<String> titles = service.getQueueTitles();
-        StringBuilder list = new StringBuilder();
-        for (int i = 0; i < titles.size(); i++) {
-            list.append(i == service.getCurrentIndex() ? "▶ " : "   ")
-                    .append(i + 1).append(". ").append(titles.get(i)).append("\n");
+        int currentIndex = service.getCurrentIndex();
+        View focused = getCurrentFocus();
+        int focusedIndex = focused != null && focused.getTag() instanceof Integer
+                ? (Integer) focused.getTag() : -1;
+        queueList.removeAllViews();
+
+        if (titles.isEmpty()) {
+            TextView empty = text("Очередь пока пуста", 15, Color.rgb(167, 184, 193));
+            empty.setPadding(dp(8), dp(16), dp(8), dp(8));
+            queueList.addView(empty, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            return;
         }
-        if (titles.isEmpty()) list.append("Очередь пока пуста");
-        queueView.setText(list.toString());
+
+        for (int i = 0; i < titles.size(); i++) {
+            final int index = i;
+            boolean current = i == currentIndex;
+            String label = (current ? "▶  " : String.format(Locale.ROOT, "%02d  ", i + 1))
+                    + titles.get(i);
+            Button track = button(label, false);
+            track.setTag(index);
+            track.setActivated(current);
+            track.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            track.setTextSize(14);
+            track.setMaxLines(2);
+            track.setContentDescription("Воспроизвести трек " + (i + 1) + ": " + titles.get(i));
+            track.setOnClickListener(v -> service.playQueueItem(index));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
+            params.setMargins(0, 0, 0, dp(6));
+            queueList.addView(track, params);
+            if (index == focusedIndex) track.post(track::requestFocus);
+        }
     }
 
     private Bitmap makeQr(String value) {
