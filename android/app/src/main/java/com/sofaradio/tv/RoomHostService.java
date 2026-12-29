@@ -201,6 +201,7 @@ public final class RoomHostService extends Service {
                     mainHandler.post(() -> {
                         if ("play".equals(action)) startPlayback();
                         else if ("pause".equals(action)) pausePlayback();
+                        else if ("toggle".equals(action)) togglePlayback();
                         else if ("next".equals(action)) nextTrack();
                         else if ("previous".equals(action)) previousTrack();
                     });
