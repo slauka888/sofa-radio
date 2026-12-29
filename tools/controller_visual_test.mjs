@@ -44,6 +44,11 @@ try {
       deviceScaleFactor: 1
     });
     page.on('pageerror', error => errors.push(size.name + ': ' + error.message));
+    page.on('console', message => {
+      if (message.type() === 'info' && message.text().startsWith('SOFA_RADIO_EVENT:')) {
+        diagnosticEvents.push(message.text().substring('SOFA_RADIO_EVENT:'.length));
+      }
+    });
     await page.addInitScript(state => {
       window.__SOFA_RADIO_TEST_STATE__ = state;
       window.__SOFA_RADIO_SENT_COMMANDS__ = [];
@@ -135,7 +140,11 @@ try {
   }
 
   assert.deepEqual(errors, [], 'Browser runtime errors were reported');
+  for (const expected of ['websocket.connect_started', 'websocket.connected', 'command.toggle', 'queue.opened', 'queue.closed']) {
+    assert.ok(diagnosticEvents.includes(expected), 'Missing structured diagnostic event: ' + expected);
+  }
   console.log('Controller visual checks passed for 5 viewport sizes.');
+  console.log('Structured controller diagnostic events were verified.');
   console.log('Screenshots saved to ' + outputDir);
 } finally {
   await browser.close();

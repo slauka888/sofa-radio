@@ -477,6 +477,10 @@ button:focus-visible {
   let queueOpen = false;
   let queueSwipeHandled = false;
 
+  function logDiagnosticEvent(event) {
+    try { console.info('SOFA_RADIO_EVENT:' + event); } catch (error) { }
+  }
+
   const playMarkup = '<path d="M8 5.5v13l10-6.5-10-6.5Z"></path>';
   const pauseMarkup = '<path d="M7 5h4v14H7zM15 5h4v14h-4z"></path>';
 
@@ -496,6 +500,9 @@ button:focus-visible {
       return;
     }
     socket.send(JSON.stringify({ action: action }));
+    if (action === 'toggle') logDiagnosticEvent('command.toggle');
+    else if (action === 'previous') logDiagnosticEvent('command.previous');
+    else if (action === 'next') logDiagnosticEvent('command.next');
   }
 
   function pluralTracks(count) {
@@ -508,7 +515,9 @@ button:focus-visible {
   }
 
   function setQueueOpen(open) {
+    const changed = queueOpen !== !!open;
     queueOpen = !!open;
+    if (changed) logDiagnosticEvent(queueOpen ? 'queue.opened' : 'queue.closed');
     queueSheet.classList.toggle('open', queueOpen);
     queueToggle.setAttribute('aria-expanded', queueOpen ? 'true' : 'false');
     queueContent.hidden = !queueOpen;
@@ -581,10 +590,12 @@ button:focus-visible {
 
   function connect() {
     if (!token) {
+      logDiagnosticEvent('websocket.missing_token');
       setStatus('offline', 'Нет кода комнаты');
       return;
     }
     setStatus('connecting', 'Подключаемся…');
+    logDiagnosticEvent('websocket.connect_started');
     const scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
     const currentSocket = new WebSocket(scheme + location.host + '/ws?token=' + encodeURIComponent(token));
     socket = currentSocket;
@@ -592,6 +603,7 @@ button:focus-visible {
       if (socket !== currentSocket) return;
       retryDelay = 1000;
       setStatus('connected', 'ТВ подключён');
+      logDiagnosticEvent('websocket.connected');
       currentSocket.send(JSON.stringify({ action: 'hello', name: getDeviceName() }));
     };
     currentSocket.onmessage = function (event) {
@@ -600,19 +612,25 @@ button:focus-visible {
         const payload = JSON.parse(event.data);
         if (payload.type === 'state') draw(payload.state);
       } catch (error) {
+        logDiagnosticEvent('state.parse_failed');
         setMessage('Не удалось прочитать состояние комнаты.');
       }
     };
     currentSocket.onclose = function () {
       if (socket !== currentSocket) return;
       setStatus('reconnecting', 'Переподключаемся…');
+      logDiagnosticEvent('websocket.closed');
+      logDiagnosticEvent('websocket.reconnecting');
       if (retry) clearTimeout(retry);
       const delay = retryDelay;
       retryDelay = Math.min(retryDelay * 2, 15000);
       retry = setTimeout(connect, delay);
     };
     currentSocket.onerror = function () {
-      if (socket === currentSocket) setStatus('reconnecting', 'Восстанавливаем связь…');
+      if (socket === currentSocket) {
+        logDiagnosticEvent('websocket.error');
+        setStatus('reconnecting', 'Восстанавливаем связь…');
+      }
     };
   }
 
@@ -661,6 +679,7 @@ button:focus-visible {
       }
       const data = new FormData();
       data.append('file', file, file.name);
+      logDiagnosticEvent('upload.started');
       setMessage('Отправляю: ' + file.name);
       try {
         const response = await fetch('/api/upload?token=' + encodeURIComponent(token), {
@@ -670,8 +689,10 @@ button:focus-visible {
         });
         const result = await response.json();
         if (!response.ok || !result.ok) throw new Error(result.error || 'Ошибка загрузки');
+        logDiagnosticEvent('upload.succeeded');
         setMessage('Добавлено на телевизор: ' + file.name);
       } catch (error) {
+        logDiagnosticEvent('upload.failed');
         setMessage('Не удалось отправить ' + file.name + ': ' + error.message);
         break;
       }

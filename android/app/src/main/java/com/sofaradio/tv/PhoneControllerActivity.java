@@ -18,6 +18,7 @@ import android.os.Build;
 import android.view.View;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.ConsoleMessage;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebResourceRequest;
@@ -171,6 +172,18 @@ public final class PhoneControllerActivity extends Activity {
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onConsoleMessage(ConsoleMessage consoleMessage) {
+                if (consoleMessage != null) {
+                    String message = consoleMessage.message();
+                    String prefix = "SOFA_RADIO_EVENT:";
+                    if (message != null && message.startsWith(prefix)) {
+                        recordControllerEvent(message.substring(prefix.length()));
+                        return true;
+                    }
+                }
+                return super.onConsoleMessage(consoleMessage);
+            }
+
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
                 fileChooserCallback = callback;
@@ -185,6 +198,66 @@ public final class PhoneControllerActivity extends Activity {
         root.addView(webView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
+    }
+
+
+    /**
+     * Accept only a fixed allow-list of UI event names from the TV-hosted page.
+     * No track titles, file names, room tokens, URLs, IP addresses or raw console text
+     * are copied into the local diagnostics archive.
+     */
+    private void recordControllerEvent(String event) {
+        if (diagnostics == null || event == null) return;
+        switch (event) {
+            case "websocket.connect_started":
+                diagnostics.info("phone.controller_websocket_connect_started");
+                break;
+            case "websocket.connected":
+                diagnostics.info("phone.controller_websocket_connected");
+                break;
+            case "websocket.closed":
+                diagnostics.warn("phone.controller_websocket_closed");
+                break;
+            case "websocket.reconnecting":
+                diagnostics.info("phone.controller_websocket_reconnecting");
+                break;
+            case "websocket.error":
+                diagnostics.warn("phone.controller_websocket_error");
+                break;
+            case "websocket.missing_token":
+                diagnostics.warn("phone.controller_missing_room_token");
+                break;
+            case "state.parse_failed":
+                diagnostics.warn("phone.controller_state_parse_failed");
+                break;
+            case "queue.opened":
+                diagnostics.info("phone.controller_queue_opened");
+                break;
+            case "queue.closed":
+                diagnostics.info("phone.controller_queue_closed");
+                break;
+            case "command.toggle":
+                diagnostics.info("phone.controller_command_toggle");
+                break;
+            case "command.previous":
+                diagnostics.info("phone.controller_command_previous");
+                break;
+            case "command.next":
+                diagnostics.info("phone.controller_command_next");
+                break;
+            case "upload.started":
+                diagnostics.info("phone.controller_upload_started");
+                break;
+            case "upload.succeeded":
+                diagnostics.info("phone.controller_upload_succeeded");
+                break;
+            case "upload.failed":
+                diagnostics.warn("phone.controller_upload_failed");
+                break;
+            default:
+                // Ignore unknown messages so arbitrary web content cannot pollute diagnostics.
+                break;
+        }
     }
 
     private Button phoneButton(String value, boolean primary) {
