@@ -115,7 +115,7 @@ input[type=file]{width:100%;margin-top:10px;color:var(--muted)}.hint{font-size:1
   document.querySelectorAll('[data-action]').forEach(function(button){
     button.addEventListener('click',function(){
       const action=button.getAttribute('data-action');
-      if(action==='toggle')send(lastState&&(lastState.playbackRequested||lastState.playing)?'pause':'play');else send(action);
+      send(action==='toggle'?'toggle':action);
     });
   });
   files.addEventListener('change',async function(){
