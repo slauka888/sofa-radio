@@ -38,13 +38,15 @@ public final class DiagnosticsReceiverDiscovery {
         public final String platform;
         public final int port;
         public final String pin;
+        public final Network network;
 
-        Receiver(String host, String name, String platform, int port, String pin) {
+        Receiver(String host, String name, String platform, int port, String pin, Network network) {
             this.host = host;
             this.name = name;
             this.platform = platform;
             this.port = port;
             this.pin = pin;
+            this.network = network;
         }
 
         public String displayName() {
@@ -143,7 +145,7 @@ public final class DiagnosticsReceiverDiscovery {
                     String host = incoming.getAddress().getHostAddress();
                     String key = host + ":" + port;
                     found.put(key, new Receiver(host, response.optString("name", "Компьютер"),
-                            response.optString("platform", ""), port, pin));
+                            response.optString("platform", ""), port, pin, target.network));
                 } catch (Exception ignored) {
                     // Ignore malformed or unrelated LAN broadcasts.
                 }
