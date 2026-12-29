@@ -23,14 +23,32 @@ jobs:
         with:
           python-version: '3.12'
       - name: Check receiver Python syntax
-        run: python -m py_compile tools/sofa_debug_receiver.py tools/test_sofa_debug_receiver.py
+        run: python -m py_compile tools/sofa_debug_receiver.py tools/github_diagnostics.py tools/test_sofa_debug_receiver.py tools/test_github_diagnostics.py
       - name: Test local ZIP transfer
         working-directory: tools
         run: python test_sofa_debug_receiver.py
+      - name: Test private GitHub diagnostics safety
+        working-directory: tools
+        run: python test_github_diagnostics.py
       - name: Install PyInstaller
         run: python -m pip install --upgrade pyinstaller
+      - name: Download and verify GitHub CLI
+        shell: pwsh
+        run: |
+          $version = '2.108.0'
+          $archive = Join-Path $env:RUNNER_TEMP "gh_$version`_windows_amd64.zip"
+          $extract = Join-Path $env:RUNNER_TEMP 'sofa-radio-gh'
+          Invoke-WebRequest -Uri "https://github.com/cli/cli/releases/download/v$version/gh_$version`_windows_amd64.zip" -OutFile $archive
+          $actual = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = 'fbf16c540c4c167fd0b55da15e52cd62ee47a36bdb54e3092583699eff301ef7'
+          if ($actual -ne $expected) { throw "GitHub CLI archive checksum mismatch: $actual" }
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $cli = Get-ChildItem -Path $extract -Filter gh.exe -Recurse | Select-Object -First 1
+          if (-not $cli) { throw 'gh.exe was not found in the verified archive.' }
+          Copy-Item $cli.FullName 'tools/gh.exe' -Force
+          & 'tools/gh.exe' version
       - name: Build Windows desktop receiver
-        run: pyinstaller --onefile --windowed --name SofaRadioDebugReceiver tools/sofa_debug_receiver.py
+        run: pyinstaller --onefile --windowed --name SofaRadioDebugReceiver --add-binary "tools/gh.exe;." --add-data "tools/GH_CLI_LICENSE.txt;." tools/sofa_debug_receiver.py
       - name: Upload desktop receiver
         uses: actions/upload-artifact@v4
         with:
