@@ -1,0 +1,33 @@
+name: Build Sofa Radio Debug Receiver
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/sofa_debug_receiver.py'
+      - '.github/workflows/debug-receiver.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pyinstaller
+      - name: Build Windows desktop receiver
+        run: pyinstaller --onefile --windowed --name SofaRadioDebugReceiver tools/sofa_debug_receiver.py
+      - name: Upload desktop receiver
+        uses: actions/upload-artifact@v4
+        with:
+          name: sofa-radio-debug-receiver-windows
+          path: dist/SofaRadioDebugReceiver.exe
+          if-no-files-found: error
