@@ -36,7 +36,18 @@ def local_ipv4_addresses() -> list[str]:
 
 class ReceiverState:
     def __init__(self) -> None:
-        self.pin = secrets.token_hex(4).upper()
+        pin_file = Path.home() / ".sofa_radio_debug_pin"
+        try:
+            self.pin = pin_file.read_text(encoding="ascii").strip().upper()
+            if not self.pin or not all(ch in "0123456789ABCDEF" for ch in self.pin) or len(self.pin) != 8:
+                raise ValueError("Invalid saved pairing code")
+        except (OSError, ValueError):
+            self.pin = secrets.token_hex(4).upper()
+            try:
+                pin_file.write_text(self.pin, encoding="ascii")
+                pin_file.chmod(0o600)
+            except OSError:
+                pass
         self.server: ThreadingHTTPServer | None = None
         self.thread: threading.Thread | None = None
         self.on_saved = lambda path: None
