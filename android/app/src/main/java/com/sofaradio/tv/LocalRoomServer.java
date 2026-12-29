@@ -58,7 +58,7 @@ public final class LocalRoomServer extends NanoWSD {
             }
 
             @Override
-            protected void onClose(CloseCode code, String reason, boolean initiatedByRemote) {
+            protected void onClose(WebSocketFrame.CloseCode code, String reason, boolean initiatedByRemote) {
                 clients.remove(this);
                 diagnostics.info("websocket.client_disconnected");
             }
