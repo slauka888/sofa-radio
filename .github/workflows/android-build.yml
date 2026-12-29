@@ -164,19 +164,15 @@ jobs:
             adb shell input keyevent KEYCODE_BACK
             sleep 1
             adb shell uiautomator dump /sdcard/sofa-window.xml >/dev/null
-            adb shell cat /sdcard/sofa-window.xml > /tmp/sofa-window.xml
-            python3 - <<'PY'
-            import re
-            from pathlib import Path
-            xml = Path("/tmp/sofa-window.xml").read_text()
-            match = re.search(r'text="Визуализатор".*?bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"', xml)
-            if not match:
-                raise SystemExit("Visualizer button not found in TV UI hierarchy")
-            left, top, right, bottom = map(int, match.groups())
-            print(f"Opening visualizer button at {(left + right) // 2},{(top + bottom) // 2}")
-            Path("/tmp/sofa-visualizer-tap").write_text(f"{(left + right) // 2} {(top + bottom) // 2}")
-            PY
-            read VIS_X VIS_Y < /tmp/sofa-visualizer-tap
+            BOUNDS="$(adb shell cat /sdcard/sofa-window.xml | grep -oE 'text="Визуализатор"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' | head -n 1)"
+            if [ -z "$BOUNDS" ]; then
+              echo "Visualizer button not found in TV UI hierarchy"
+              exit 1
+            fi
+            COORDS="$(printf '%s' "$BOUNDS" | sed -E 's/.*bounds="\\[([0-9]+),([0-9]+)\\]\\[([0-9]+),([0-9]+)\\]".*/\\1 \\2 \\3 \\4/')"
+            set -- $COORDS
+            VIS_X=$((($1 + $3) / 2))
+            VIS_Y=$((($2 + $4) / 2))
             adb shell input tap "$VIS_X" "$VIS_Y"
             sleep 3
             adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.VisualizerActivity'
