@@ -86,12 +86,10 @@ Sofa Radio is a local-first shared-room music player. An Android TV is the room 
 
 ## Protected signing setup still required by the repository owner
 1. On GitHub, create the `sofa-radio-signing` Environment.
-2. Add the owner as a required reviewer. Restrict deployment branches/tags to `main` and `v*` as supported by the environment UI. Do not enable prevent-self-review if the owner is the sole reviewer and must approve their own dispatch.
-3. Add Environment variable `SOFA_SIGNING_ENVIRONMENT_READY=true` only after the reviewer and deployment restrictions are saved.
-4. Copy the existing production signing values into Environment secrets named `SOFA_SIGNING_KEYSTORE_BASE64`, `SOFA_SIGNING_STORE_PASSWORD`, `SOFA_SIGNING_KEY_ALIAS`, and `SOFA_SIGNING_KEY_PASSWORD`.
-5. Delete the old repository-level secrets `SOFA_RELEASE_KEYSTORE_BASE64`, `SOFA_RELEASE_STORE_PASSWORD`, `SOFA_RELEASE_KEY_ALIAS`, and `SOFA_RELEASE_KEY_PASSWORD`. Workflows no longer reference these old GitHub secret names.
-6. Do not run preview signing until this is configured. Both stable and preview workflows fail closed without the readiness variable and all four Environment secrets.
-7. Configure `main` branch protection separately: require pull requests, require the Android CI checks, and disallow force-push and deletion.
+2. Add the owner as a required reviewer. Restrict deployment branches/tags to `main` and `v*`. Leave prevent-self-review disabled if the owner is the sole reviewer.
+3. Keep the four existing repository-level signing secrets exactly as they are: `SOFA_RELEASE_KEYSTORE_BASE64`, `SOFA_RELEASE_STORE_PASSWORD`, `SOFA_RELEASE_KEY_ALIAS`, and `SOFA_RELEASE_KEY_PASSWORD`. They are the credentials already used to sign v0.5.0. Do not generate a new keystore, rename secrets, or copy secret values elsewhere.
+4. Configure `main` branch protection: require pull requests and Android CI checks, and block force-push and branch deletion.
+5. Keep write access limited to trusted maintainers; fork-originated PR workflows do not receive repository secrets.
 
 ## Before finishing any task
 1. Fetch current branch head and inspect relevant files; never rely on this snapshot as the current head.
