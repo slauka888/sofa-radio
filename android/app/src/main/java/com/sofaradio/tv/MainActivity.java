@@ -594,6 +594,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
                 .setNegativeButton("Отмена", null)
                 .create();
         java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
+        searching.setOnCancelListener(ignored -> cancelled.set(true));
         searching.setOnShowListener(ignored -> searching.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
             cancelled.set(true);
             searching.dismiss();
