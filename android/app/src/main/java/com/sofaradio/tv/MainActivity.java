@@ -205,6 +205,12 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         });
         overviewPanel.addView(play);
 
+        Button previous = button("Предыдущий трек ⏮");
+        previous.setOnClickListener(v -> {
+            if (roomService != null) roomService.previousTrack();
+        });
+        overviewPanel.addView(previous);
+
         Button next = button("Следующий трек ⏭");
         next.setOnClickListener(v -> {
             if (roomService != null) roomService.nextTrack();
