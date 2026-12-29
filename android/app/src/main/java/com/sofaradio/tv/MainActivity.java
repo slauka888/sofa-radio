@@ -643,11 +643,12 @@ public final class MainActivity extends Activity {
 
     private void sendDiagnosticsToPc(String host, String pin) {
         statusView.setText("Готовлю диагностический ZIP…");
+        JSONObject summary = buildDiagnosticsSummary();
         diagnosticExecutor.execute(() -> {
             File archive = new File(getCacheDir(), "sofa-radio-diagnostics.zip");
             HttpURLConnection connection = null;
             try {
-                diagnostics.exportZip(archive, buildDiagnosticsSummary());
+                diagnostics.exportZip(archive, summary);
                 URL url = new URL("http://" + host + ":8790/upload");
                 connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("POST");
