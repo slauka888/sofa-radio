@@ -75,6 +75,7 @@ public final class LocalRoomServer extends NanoWSD {
                         listener.onAction(action);
                     }
                 } catch (JSONException ignored) {
+                    diagnostics.warn("websocket.malformed_command");
                     // Malformed local command: ignore without changing room state.
                 }
             }
@@ -117,6 +118,7 @@ public final class LocalRoomServer extends NanoWSD {
                 response.addHeader("X-Content-Type-Options", "nosniff");
                 return response;
             } catch (IOException e) {
+                diagnostics.error("controller.asset_unavailable", e);
                 return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Controller page unavailable");
             }
         }
@@ -247,7 +249,9 @@ public final class LocalRoomServer extends NanoWSD {
             event.put("type", "state");
             event.put("state", listener.snapshot());
             client.send(event.toString());
-        } catch (Exception ignored) { }
+        } catch (Exception error) {
+            diagnostics.error("websocket.state_send_failed", error);
+        }
     }
 
     public void broadcastState() {
