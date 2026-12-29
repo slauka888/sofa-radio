@@ -88,6 +88,7 @@ public final class RoomHostService extends Service {
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
     private Network activeLocalNetwork;
+    private final Set<Network> availableLanNetworks = Collections.newSetFromMap(new ConcurrentHashMap<Network, Boolean>());
     private Observer observer;
 
     @Override
@@ -238,48 +239,64 @@ public final class RoomHostService extends Service {
             networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override public void onAvailable(Network network) {
                     mainHandler.post(() -> {
-                        if (network.equals(activeLocalNetwork)) return;
                         NetworkCapabilities capabilities = connectivityManager.getNetworkCapabilities(network);
                         boolean wifi = capabilities != null
                                 && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
                         boolean ethernet = capabilities != null
                                 && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
                         if (!RoomProtocolUtils.isLocalLanTransport(wifi, ethernet)) {
-                            diagnostics.info("network.non_lan_default_ignored");
+                            diagnostics.info("network.non_lan_route_ignored");
                             return;
                         }
-                        activeLocalNetwork = network;
-                        diagnostics.info("network.local_available");
-                        restartNsdForCurrentNetwork();
+                        availableLanNetworks.add(network);
+                        Network preferred = chooseLocalLanNetwork();
+                        if (preferred != null && !preferred.equals(activeLocalNetwork)) {
+                            activeLocalNetwork = preferred;
+                            diagnostics.info("network.local_available");
+                            restartNsdForCurrentNetwork();
+                        }
                     });
                 }
 
                 @Override public void onLost(Network network) {
                     mainHandler.post(() -> {
+                        availableLanNetworks.remove(network);
                         if (!network.equals(activeLocalNetwork)) return;
-                        activeLocalNetwork = null;
                         diagnostics.warn("network.local_lost");
+                        activeLocalNetwork = chooseLocalLanNetwork();
                         stopNsd();
-                        status = "Телевизор отключился от локальной сети. Комната ждёт подключения.";
-                        notifyObserver();
+                        if (activeLocalNetwork != null) {
+                            diagnostics.info("network.local_fallback_available");
+                            restartNsdForCurrentNetwork();
+                        } else {
+                            status = "Телевизор отключился от локальной сети. Комната ждёт подключения.";
+                            notifyObserver();
+                        }
                     });
                 }
             };
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                connectivityManager.registerDefaultNetworkCallback(networkCallback);
-            } else {
-                NetworkRequest request = new NetworkRequest.Builder()
-                        .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                        .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
-                        .build();
-                connectivityManager.registerNetworkCallback(request, networkCallback);
-            }
+            NetworkRequest request = new NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+                    .build();
+            connectivityManager.registerNetworkCallback(request, networkCallback);
             diagnostics.info("network.local_monitor_registered");
         } catch (Exception error) {
             status = "Не удалось определить локальную сеть телевизора.";
             diagnostics.error("network.local_monitor_failed", error);
             notifyObserver();
         }
+    }
+
+    private Network chooseLocalLanNetwork() {
+        if (connectivityManager == null || availableLanNetworks.isEmpty()) return null;
+        try {
+            Network defaultNetwork = connectivityManager.getActiveNetwork();
+            if (defaultNetwork != null && availableLanNetworks.contains(defaultNetwork)) {
+                return defaultNetwork;
+            }
+        } catch (Exception ignored) { }
+        return availableLanNetworks.iterator().next();
     }
 
     private void restartNsdForCurrentNetwork() {
@@ -730,6 +747,8 @@ public final class RoomHostService extends Service {
             try { connectivityManager.unregisterNetworkCallback(networkCallback); } catch (Exception ignored) { }
             networkCallback = null;
         }
+        availableLanNetworks.clear();
+        activeLocalNetwork = null;
         stopNsd();
         if (server != null) {
             try { server.stop(); } catch (Exception ignored) { }
