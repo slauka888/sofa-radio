@@ -138,10 +138,10 @@ jobs:
 
       - name: Build signed release APK
         env:
-          SOFA_SIGNING_KEYSTORE_FILE: ${{ github.workspace }}/android/app/sofa-radio-release.jks
-          SOFA_SIGNING_STORE_PASSWORD: ${{ secrets.SOFA_SIGNING_STORE_PASSWORD }}
-          SOFA_SIGNING_KEY_ALIAS: ${{ secrets.SOFA_SIGNING_KEY_ALIAS }}
-          SOFA_SIGNING_KEY_PASSWORD: ${{ secrets.SOFA_SIGNING_KEY_PASSWORD }}
+          SOFA_RELEASE_KEYSTORE_FILE: ${{ github.workspace }}/android/app/sofa-radio-release.jks
+          SOFA_RELEASE_STORE_PASSWORD: ${{ secrets.SOFA_SIGNING_STORE_PASSWORD }}
+          SOFA_RELEASE_KEY_ALIAS: ${{ secrets.SOFA_SIGNING_KEY_ALIAS }}
+          SOFA_RELEASE_KEY_PASSWORD: ${{ secrets.SOFA_SIGNING_KEY_PASSWORD }}
         run: gradle -p android :app:assembleRelease --stacktrace
 
       - name: Prepare stable download filename
