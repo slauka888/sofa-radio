@@ -9,6 +9,7 @@ on:
       - 'tools/android_controller_preview_server.mjs'
       - 'tools/android_phone_emulator_capture.mjs'
       - '.github/workflows/android-build.yml'
+      - '.github/workflows/release-android.yml'
   pull_request:
     paths:
       - 'android/**'
@@ -16,6 +17,7 @@ on:
       - 'tools/android_controller_preview_server.mjs'
       - 'tools/android_phone_emulator_capture.mjs'
       - '.github/workflows/android-build.yml'
+      - '.github/workflows/release-android.yml'
   workflow_dispatch:
 
 permissions:
