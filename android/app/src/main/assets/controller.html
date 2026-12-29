@@ -652,6 +652,7 @@ button:focus-visible {
   });
   queueToggle.addEventListener('pointerdown', function (event) {
     queueToggle.dataset.startY = String(event.clientY);
+    try { queueToggle.setPointerCapture(event.pointerId); } catch (error) { }
   });
   queueToggle.addEventListener('pointerup', function (event) {
     const startY = Number(queueToggle.dataset.startY || event.clientY);
@@ -663,6 +664,7 @@ button:focus-visible {
   });
   queueToggle.addEventListener('pointercancel', function () {
     queueToggle.dataset.startY = '';
+    queueSwipeHandled = false;
   });
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && queueOpen) setQueueOpen(false);
