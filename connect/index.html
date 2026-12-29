@@ -31,7 +31,7 @@ a.secondary{color:var(--accent);text-decoration:underline}
     <h1>Подключение к Sofa Radio</h1>
     <p id="description">Проверяем устройство и открываем приложение или установщик.</p>
     <div class="status" id="status" role="status" aria-live="polite">Определяем устройство…</div>
-    <a class="primary" id="download" href="https://github.com/slauka888/sofa-radio/releases/latest/download/sofa-radio.apk">Скачать Sofa Radio для Android</a>
+    <a class="primary" id="download" href="https://github.com/slauka888/sofa-radio/releases/latest/download/sofa-radio.apk" hidden>Скачать Sofa Radio для Android</a>
     <p class="note" id="install-note">После скачивания Android может попросить разрешить установку приложения из этого браузера и подтвердить установку. Это системная защита Android, пропустить её автоматически нельзя.</p>
     <div id="ios-note" hidden>
       <p>Версия для iPhone пока не опубликована в App Store или TestFlight. Как только появится публичная сборка, эта же страница будет направлять сюда автоматически.</p>
@@ -50,9 +50,26 @@ a.secondary{color:var(--accent);text-decoration:underline}
   const isAndroid=/Android/i.test(navigator.userAgent||'');
   const isApple=/iPhone|iPad|iPod/i.test(navigator.userAgent||'');
   if(isAndroid){
-    status.textContent='Скачиваем установщик Android…';
-    description.textContent='Если приложение установлено и Android подтвердил эту ссылку, система откроет его напрямую. Если приложения нет, начнётся скачивание APK.';
-    window.location.replace(apkUrl);
+    status.textContent='Проверяем, опубликован ли установщик…';
+    description.textContent='Установленное приложение откроется напрямую после проверки домена Android. Если приложения нет, страница скачает APK после публикации первого релиза.';
+    fetch('https://api.github.com/repos/slauka888/sofa-radio/releases/latest',{
+      headers:{'Accept':'application/vnd.github+json'}
+    }).then(function(response){
+      if(!response.ok)throw new Error('release-not-published');
+      return response.json();
+    }).then(function(release){
+      const asset=(release.assets||[]).find(function(item){return item.name==='sofa-radio.apk'});
+      if(!asset)throw new Error('apk-asset-missing');
+      status.textContent='APK опубликован. Начинаем скачивание…';
+      const download=document.getElementById('download');
+      download.hidden=false;
+      download.href=apkUrl;
+      window.location.replace(apkUrl);
+    }).catch(function(){
+      status.textContent='Публичный APK ещё не опубликован';
+      description.textContent='Установочный файл появится здесь после настройки постоянной подписи и публикации релиза v0.3.0.';
+      document.getElementById('download').hidden=true;
+    });
   }else if(isApple){
     status.textContent='iPhone / iPad';
     description.textContent='Для iPhone пока нет опубликованной версии приложения.';
