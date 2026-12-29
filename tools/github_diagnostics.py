@@ -26,7 +26,7 @@ GITHUB_HOST = "github.com"
 GITHUB_API = "https://api.github.com"
 DIAGNOSTICS_REPOSITORY = "sofa-radio-diagnostics"
 MAX_GITHUB_UPLOAD = 15 * 1024 * 1024
-DEVICE_AUTH_URL_RE = re.compile(r"https://github\\.com/login/device(?:\\?[^\\s]*)?")
+DEVICE_AUTH_URL_RE = re.compile(r"https://github\.com/login/device(?:\?[^\s]*)?")
 
 
 def find_device_authorization_url(output_line: str) -> str | None:
