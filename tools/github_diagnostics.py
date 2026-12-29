@@ -347,12 +347,12 @@ class GitHubDiagnosticsSync:
             raise GitHubSyncError("Назначение загрузки изменилось; файл не отправлен.")
         branch = repository.get("default_branch") or "main"
         repository_readme = (
-            "# Sofa Radio diagnostics\\n\\n"
-            "Private technical diagnostics exported from Sofa Radio TV and Android phone.\\n\\n"
-            "The newest readable report is in [latest.md](latest.md).\\n\\n"
+            "# Sofa Radio diagnostics\n\n"
+            "Private technical diagnostics exported from Sofa Radio TV and Android phone.\n\n"
+            "The newest readable report is in [latest.md](latest.md).\n\n"
             "Each upload stores diagnostics.json and event logs as readable text under "
-            "`diagnostics/`, plus the original ZIP under `archives/`.\\n\\n"
-            "Do not change this repository to public.\\n"
+            "`diagnostics/`, plus the original ZIP under `archives/`.\n\n"
+            "Do not change this repository to public.\n"
         )
         self._put_repository_file(
             token,
@@ -392,8 +392,8 @@ class GitHubDiagnosticsSync:
         ]
         if "events.previous.jsonl" in readable_files:
             text_paths.append(f"diagnostics/{batch_id}/events.previous.jsonl")
-        device = str(summary.get("device_model", "unknown")).replace("\\n", " ")[:120]
-        version = str(summary.get("app_version", "unknown")).replace("\\n", " ")[:40]
+        device = str(summary.get("device_model", "unknown")).replace("\n", " ")[:120]
+        version = str(summary.get("app_version", "unknown")).replace("\n", " ")[:40]
         latest_lines = [
             "# Latest Sofa Radio diagnostics",
             "",
@@ -416,7 +416,7 @@ class GitHubDiagnosticsSync:
             token,
             branch,
             latest_path,
-            "\\n".join(latest_lines).encode("utf-8"),
+            "\n".join(latest_lines).encode("utf-8"),
             "Update latest Sofa Radio diagnostics index",
         )
         return f"https://github.com/{self.repo_full_name}/blob/{branch}/latest.md"
