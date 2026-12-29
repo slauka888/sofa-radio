@@ -29,6 +29,7 @@ const previewState = {
 
 const browser = await chromium.launch({ headless: true });
 const errors = [];
+const diagnosticEvents = [];
 try {
   const sizes = [
     { name: '320x720', width: 320, height: 720 },
