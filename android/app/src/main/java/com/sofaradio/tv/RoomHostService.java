@@ -21,6 +21,9 @@ import android.util.AtomicFile;
 import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 
 import org.json.JSONArray;
@@ -86,7 +89,7 @@ public final class RoomHostService extends Service {
     private WifiManager.MulticastLock multicastLock;
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
-    private Network activeWifiNetwork;
+    private Network activeLocalNetwork;
     private Observer observer;
 
     @Override
@@ -99,7 +102,7 @@ public final class RoomHostService extends Service {
         loadOrCreateRoomToken();
         restoreQueue();
         startLocalRoom();
-        if (server != null) registerWifiNetworkMonitor();
+        if (server != null) registerLocalNetworkMonitor();
         else diagnostics.warn("mdns.skipped_without_room_server");
     }
 
@@ -225,7 +228,7 @@ public final class RoomHostService extends Service {
         notifyObserver();
     }
 
-    private void registerWifiNetworkMonitor() {
+    private void registerLocalNetworkMonitor() {
         try {
             connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
             if (connectivityManager == null) {
@@ -236,36 +239,40 @@ public final class RoomHostService extends Service {
             networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override public void onAvailable(Network network) {
                     mainHandler.post(() -> {
-                        if (network.equals(activeWifiNetwork)) return;
-                        activeWifiNetwork = network;
-                        diagnostics.info("network.wifi_available");
-                        restartNsdForCurrentWifi();
+                        if (network.equals(activeLocalNetwork)) return;
+                        activeLocalNetwork = network;
+                        diagnostics.info("network.local_available");
+                        restartNsdForCurrentNetwork();
                     });
                 }
 
                 @Override public void onLost(Network network) {
                     mainHandler.post(() -> {
-                        if (!network.equals(activeWifiNetwork)) return;
-                        activeWifiNetwork = null;
-                        diagnostics.warn("network.wifi_lost");
+                        if (!network.equals(activeLocalNetwork)) return;
+                        activeLocalNetwork = null;
+                        diagnostics.warn("network.local_lost");
                         stopNsd();
-                        status = "Телевизор отключился от Wi-Fi. Комната ждёт локальную сеть.";
+                        status = "Телевизор отключился от локальной сети. Комната ждёт подключения.";
                         notifyObserver();
                     });
                 }
             };
-            NetworkRequest request = new NetworkRequest.Builder()
-                    .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
-                    .build();
-            connectivityManager.registerNetworkCallback(request, networkCallback);
-            diagnostics.info("network.wifi_monitor_registered");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                connectivityManager.registerDefaultNetworkCallback(networkCallback);
+            } else {
+                NetworkRequest request = new NetworkRequest.Builder()
+                        .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                        .build();
+                connectivityManager.registerNetworkCallback(request, networkCallback);
+            }
+            diagnostics.info("network.local_monitor_registered");
         } catch (Exception error) {
-            diagnostics.error("network.wifi_monitor_failed", error);
+            diagnostics.error("network.local_monitor_failed", error);
             startNsdDiscovery();
         }
     }
 
-    private void restartNsdForCurrentWifi() {
+    private void restartNsdForCurrentNetwork() {
         if (server == null) return;
         stopNsd();
         startNsdDiscovery();
@@ -274,7 +281,13 @@ public final class RoomHostService extends Service {
     private void startNsdDiscovery() {
         try {
             WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-            if (wifi != null) {
+            boolean activeNetworkUsesWifi = true;
+            if (connectivityManager != null && activeLocalNetwork != null) {
+                NetworkCapabilities capabilities = connectivityManager.getNetworkCapabilities(activeLocalNetwork);
+                activeNetworkUsesWifi = capabilities != null
+                        && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+            }
+            if (wifi != null && activeNetworkUsesWifi) {
                 multicastLock = wifi.createMulticastLock("SofaRadioRoomService");
                 multicastLock.setReferenceCounted(false);
                 if (!multicastLock.isHeld()) multicastLock.acquire();
@@ -294,7 +307,7 @@ public final class RoomHostService extends Service {
             registrationListener = new NsdManager.RegistrationListener() {
                 @Override public void onServiceRegistered(NsdServiceInfo info) {
                     diagnostics.info("mdns.tv_service_registered");
-                    status = "Комната обнаруживается устройствами в Wi-Fi";
+                    status = "Комната обнаруживается устройствами в локальной сети";
                     notifyObserver();
                 }
                 @Override public void onRegistrationFailed(NsdServiceInfo info, int errorCode) {
@@ -589,6 +602,18 @@ public final class RoomHostService extends Service {
     }
 
     private String findLocalIpv4() {
+        if (connectivityManager != null && activeLocalNetwork != null) {
+            try {
+                LinkProperties properties = connectivityManager.getLinkProperties(activeLocalNetwork);
+                if (properties != null) {
+                    for (LinkAddress link : properties.getLinkAddresses()) {
+                        java.net.InetAddress address = link.getAddress();
+                        if (address instanceof Inet4Address && !address.isLoopbackAddress()
+                                && address.isSiteLocalAddress()) return address.getHostAddress();
+                    }
+                }
+            } catch (Exception ignored) { }
+        }
         try {
             Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
             while (interfaces != null && interfaces.hasMoreElements()) {
