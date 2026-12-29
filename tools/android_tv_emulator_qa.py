@@ -91,8 +91,8 @@ def seed() -> None:
     for index, title in enumerate(TITLES, 1):
         filename = f"preview-tone-{index}.wav"
         adb(
-            "shell", "run-as", PACKAGE, "sh", "-c",
-            f"cat > files/music/{filename}",
+            "shell",
+            f"run-as {PACKAGE} sh -c 'cat > files/music/{filename}'",
             input_bytes=wav_bytes,
         )
         queue["queue"].append({
@@ -101,8 +101,8 @@ def seed() -> None:
             "path": f"/data/user/0/{PACKAGE}/files/music/{filename}",
         })
     adb(
-        "shell", "run-as", PACKAGE, "sh", "-c",
-        "cat > files/room-queue.json",
+        "shell",
+        f"run-as {PACKAGE} sh -c 'cat > files/room-queue.json'",
         input_bytes=json.dumps(queue, ensure_ascii=False).encode("utf-8"),
     )
     print(f"Seeded {len(TITLES)} selectable tracks into {PACKAGE}.")
