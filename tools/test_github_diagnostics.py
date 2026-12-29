@@ -14,10 +14,22 @@ from github_diagnostics import (
     build_contents_payload,
     validate_private_repository,
     read_diagnostics_archive,
+    find_device_authorization_url,
 )
 
 
 class GitHubDiagnosticsSafetyTest(unittest.TestCase):
+    def test_official_device_auth_url_is_extracted(self):
+        self.assertEqual(
+            find_device_authorization_url(
+                "Open this URL to continue in your web browser: https://github.com/login/device"
+            ),
+            "https://github.com/login/device",
+        )
+        self.assertIsNone(
+            find_device_authorization_url("ordinary diagnostic output")
+        )
+
     def test_private_repository_is_accepted(self):
         self.assertEqual(
             validate_private_repository({
