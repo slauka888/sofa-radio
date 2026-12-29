@@ -48,4 +48,14 @@ public class AppVersionUtilsTest {
     public void rejectsBuildNumbersOutsideReservedRange() {
         AppVersionUtils.versionCodeForBuild("0.6.0", 10_000);
     }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsPatchComponentsOutsideReservedRange() {
+        AppVersionUtils.versionCodeForBuild("0.6.100", 1);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsMajorComponentsOutsideAndroidVersionCodeRange() {
+        AppVersionUtils.versionCodeForBuild("3.0.0", 1);
+    }
 }

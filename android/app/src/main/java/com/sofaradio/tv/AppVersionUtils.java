@@ -48,6 +48,9 @@ final class AppVersionUtils {
         long major = Long.parseLong(matcher.group(1));
         long minor = Long.parseLong(matcher.group(2));
         long patch = Long.parseLong(matcher.group(3));
+        if (major > 2 || minor > 999 || patch > 99) {
+            throw new IllegalArgumentException("Version components exceed the reserved versionCode ranges");
+        }
         long result = major * 1_000_000_000L
                 + minor * 1_000_000L
                 + patch * 10_000L
