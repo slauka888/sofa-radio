@@ -74,6 +74,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     private Button overviewTab;
     private Button devicesTab;
     private Button nextTrackButton;
+    private boolean compactTvLayout;
     private String lastQrUrl = "";
     private AppUpdateHelper appUpdateHelper;
     private boolean openingVisualizer;
@@ -199,6 +200,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         int screenWidthDp = Math.round(displayMetrics.widthPixels / displayMetrics.density);
         int screenHeightDp = Math.round(displayMetrics.heightPixels / displayMetrics.density);
         boolean compactHeight = screenHeightDp <= 420;
+        compactTvLayout = compactHeight;
         int horizontalInsetDp = Math.max(compactHeight ? 12 : 18,
                 Math.min(compactHeight ? 24 : 36, Math.round(screenWidthDp * 0.022f)));
         int queueHeightDp = compactHeight ? 212
@@ -362,7 +364,6 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         TextView privacy = text("Только домашняя сеть  ·  без облачного сервера",
                 12, Color.rgb(119, 132, 145));
-        privacy.setTextSize(compactHeight ? 0 : 12);
         privacy.setPadding(dp(2), dp(compactHeight ? 2 : 10), dp(2), 0);
         if (!compactHeight) playerColumn.addView(privacy);
 
@@ -547,17 +548,18 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         Button button = new Button(this);
         button.setId(View.generateViewId());
         button.setText(value);
-        button.setTextSize(15);
+        button.setTextSize(compactTvLayout ? 12 : 15);
         button.setTypeface(null, Typeface.BOLD);
         button.setAllCaps(false);
         button.setFocusable(true);
         button.setFocusableInTouchMode(false);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setMinHeight(dp(52));
+        button.setMinHeight(dp(compactTvLayout ? 40 : 52));
         button.setMaxLines(2);
         button.setEllipsize(TextUtils.TruncateAt.END);
-        button.setPadding(dp(12), dp(6), dp(12), dp(6));
+        button.setPadding(dp(compactTvLayout ? 7 : 12), dp(compactTvLayout ? 3 : 6),
+                dp(compactTvLayout ? 7 : 12), dp(compactTvLayout ? 3 : 6));
 
         int[][] states = new int[][] {
                 new int[] { android.R.attr.state_focused },
@@ -650,8 +652,9 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         queueList.removeAllViews();
 
         if (titles.isEmpty()) {
-            TextView empty = text("Очередь пока пуста", 15, Color.rgb(167, 184, 193));
-            empty.setPadding(dp(8), dp(16), dp(8), dp(8));
+            TextView empty = text("Очередь пока пуста", compactTvLayout ? 12 : 15,
+                    Color.rgb(167, 184, 193));
+            empty.setPadding(dp(8), dp(compactTvLayout ? 8 : 16), dp(8), dp(8));
             queueList.addView(empty, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             return;
