@@ -20,6 +20,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
@@ -122,11 +123,20 @@ public final class PhoneControllerActivity extends Activity {
         webView = new WebView(this);
         webView.setVisibility(View.GONE);
         WebSettings settings = webView.getSettings();
+        // JavaScript is required by the TV-hosted local controller. No JS bridge is exposed.
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
         webView.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return !isSameRoomOrigin(url);
+            }
+
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return !isSameRoomOrigin(request.getUrl().toString());
+            }
+
             @Override public void onPageFinished(WebView view, String url) {
                 diagnostics.info("phone.controller_page_loaded");
             }
@@ -348,6 +358,21 @@ public final class PhoneControllerActivity extends Activity {
             @Override public void onStopDiscoveryFailed(String type, int errorCode) { }
         };
         nsdManager.discoverServices(TV_SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discoveryListener);
+    }
+
+    private boolean isSameRoomOrigin(String candidateUrl) {
+        if (currentRoomUrl.isEmpty() || candidateUrl == null) return false;
+        try {
+            Uri room = Uri.parse(currentRoomUrl);
+            Uri candidate = Uri.parse(candidateUrl);
+            return "http".equalsIgnoreCase(room.getScheme())
+                    && room.getScheme().equalsIgnoreCase(candidate.getScheme())
+                    && room.getHost() != null
+                    && room.getHost().equalsIgnoreCase(candidate.getHost())
+                    && room.getPort() == candidate.getPort();
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private void openRoom(String url, String serviceName) {
