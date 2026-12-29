@@ -395,7 +395,9 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     private void updateUi(RoomHostService service) {
         String title = service.getCurrentTrack();
         if (title.isEmpty()) title = "ничего";
-        nowPlayingView.setText(getString(service.getPlaying() ? R.string.tv_playing_track : R.string.tv_selected_track, title));
+        int playbackLabel = service.getPlaying() ? R.string.tv_playing_track
+                : service.getPlaybackRequested() ? R.string.tv_preparing_track : R.string.tv_selected_track;
+        nowPlayingView.setText(getString(playbackLabel, title));
         ArrayList<String> titles = service.getQueueTitles();
         StringBuilder list = new StringBuilder();
         for (int i = 0; i < titles.size(); i++) {
