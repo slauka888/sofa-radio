@@ -92,6 +92,12 @@ jobs:
           path.write_text(source, encoding="utf-8")
           PY
 
+      - name: Run local protocol unit tests
+        run: gradle -p android :app:testDebugUnitTest --stacktrace
+
+      - name: Run release Android Lint
+        run: gradle -p android :app:lintRelease --stacktrace
+
       - name: Build signed release APK
         env:
           SOFA_RELEASE_KEYSTORE_FILE: ${{ github.workspace }}/android/app/sofa-radio-release.jks
