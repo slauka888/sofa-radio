@@ -56,7 +56,7 @@ If you prefer running from source, install Python 3 and run:
 python tools/sofa_debug_receiver.py
 ```
 
-The receiver uses only the Python standard library and does not call the internet.
+The local LAN receiver uses the Python standard library and does not need internet access. The optional GitHub sign-in/upload feature uses the network only after you explicitly connect the account.
 
 ## Local discovery and connection
 
@@ -101,7 +101,7 @@ The ZIP contains:
 - room status, discovered/connected controller counts, queue count and playback state
 - local structured event/error logs and stack traces
 
-It does **not** contain audio, track names, room tokens, network IP addresses, or the saved music queue. Logs stay on the TV until the user explicitly presses the diagnostics-send button. The desktop receiver saves ZIPs locally; it does not upload them anywhere.
+It does **not** contain audio, track names, room tokens, network IP addresses, or the saved music queue. Logs stay on the TV until the user explicitly presses the diagnostics-send button. The desktop receiver always saves ZIPs locally first; it uploads them to the private GitHub diagnostics repository only after manual confirmation or when the user has explicitly enabled its auto-upload option.
 
 ## Network and privacy rules
 
