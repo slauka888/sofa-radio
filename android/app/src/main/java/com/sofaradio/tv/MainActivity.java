@@ -183,7 +183,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(40), dp(28), dp(40), dp(34));
+        root.setPadding(dp(40), dp(24), dp(40), dp(22));
         root.setBackgroundColor(Color.rgb(10, 15, 21));
         scroll.addView(root);
 
@@ -217,16 +217,16 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         TextView intro = text("Музыка для общей комнаты", 29, Color.WHITE);
         intro.setTypeface(null, Typeface.BOLD);
-        intro.setPadding(0, dp(26), 0, dp(4));
+        intro.setPadding(0, dp(18), 0, dp(4));
         root.addView(intro);
         TextView introHint = text("Управляй воспроизведением на телевизоре и подключай телефоны в домашней сети.",
                 15, Color.rgb(147, 160, 173));
-        introHint.setPadding(0, 0, 0, dp(20));
+        introHint.setPadding(0, 0, 0, dp(14));
         root.addView(introHint);
 
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabs.setPadding(0, 0, 0, dp(18));
+        tabs.setPadding(0, 0, 0, dp(14));
         overviewTab = button("Обзор", false);
         devicesTab = button("Устройства", false);
         LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(dp(190), dp(50));
@@ -238,6 +238,19 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         overviewPanel = new LinearLayout(this);
         overviewPanel.setOrientation(LinearLayout.VERTICAL);
         root.addView(overviewPanel);
+
+        LinearLayout dashboardRow = new LinearLayout(this);
+        dashboardRow.setOrientation(LinearLayout.HORIZONTAL);
+        dashboardRow.setGravity(Gravity.TOP);
+        overviewPanel.addView(dashboardRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout playerColumn = new LinearLayout(this);
+        playerColumn.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams playerColumnParams = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f);
+        playerColumnParams.setMargins(0, 0, dp(14), 0);
+        dashboardRow.addView(playerColumn, playerColumnParams);
 
         LinearLayout playerCard = card();
         TextView nowLabel = text("СЕЙЧАС ИГРАЕТ", 12, Color.rgb(173, 190, 165));
@@ -269,11 +282,11 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         transport.addView(play, playParams);
         transport.addView(next, new LinearLayout.LayoutParams(0, dp(58), 1f));
         playerCard.addView(transport);
-        overviewPanel.addView(playerCard);
+        playerColumn.addView(playerCard);
 
         LinearLayout actionRow = new LinearLayout(this);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionRow.setPadding(0, dp(12), 0, dp(12));
+        actionRow.setPadding(0, dp(12), 0, dp(4));
         Button add = button("＋  Добавить музыку", true);
         add.setOnClickListener(v -> openAudioPicker());
         Button diagnosticsButton = button("Диагностика на ПК", false);
@@ -285,24 +298,34 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         actionRow.addView(add, actionParams);
         actionRow.addView(diagnosticsButton, actionParams);
         actionRow.addView(updateButton, new LinearLayout.LayoutParams(0, dp(58), 1f));
-        overviewPanel.addView(actionRow);
+        playerColumn.addView(actionRow);
         overviewTab.setNextFocusDownId(add.getId());
         add.setNextFocusUpId(overviewTab.getId());
 
+        TextView privacy = text("Комната работает на телевизоре. Музыка и управление передаются только внутри домашней сети — без облачного сервера.",
+                12, Color.rgb(119, 132, 145));
+        privacy.setPadding(dp(2), dp(10), dp(2), 0);
+        playerColumn.addView(privacy);
+
         LinearLayout queueCard = card();
+        LinearLayout.LayoutParams queueCardParams = new LinearLayout.LayoutParams(0,
+                dp(462), 0.85f);
+        dashboardRow.addView(queueCard, queueCardParams);
         TextView queueTitle = text("ОЧЕРЕДЬ ВОСПРОИЗВЕДЕНИЯ", 12, Color.rgb(173, 190, 165));
         queueTitle.setTypeface(null, Typeface.BOLD);
         queueTitle.setLetterSpacing(0.12f);
         queueCard.addView(queueTitle);
-        queueView = text("Очередь пока пуста", 16, Color.rgb(221, 228, 233));
-        queueView.setPadding(0, dp(12), 0, 0);
-        queueCard.addView(queueView);
-        overviewPanel.addView(queueCard);
-
-        TextView privacy = text("Комната работает на телевизоре. Музыка и управление передаются только внутри домашней сети — без облачного сервера.",
-                13, Color.rgb(119, 132, 145));
-        privacy.setPadding(dp(2), dp(16), dp(2), 0);
-        overviewPanel.addView(privacy);
+        queueView = text("Очередь пока пуста", 15, Color.rgb(221, 228, 233));
+        queueView.setLineSpacing(dp(3), 1.0f);
+        queueView.setPadding(0, dp(12), 0, dp(8));
+        ScrollView queueScroll = new ScrollView(this);
+        queueScroll.setFillViewport(false);
+        queueScroll.setVerticalScrollBarEnabled(true);
+        queueScroll.setClipToPadding(false);
+        queueScroll.addView(queueView, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        queueCard.addView(queueScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         devicesPanel = new LinearLayout(this);
         devicesPanel.setOrientation(LinearLayout.VERTICAL);
@@ -311,13 +334,13 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         deviceSummaryView = text("Подключено пультов: 0 · Обнаружено приложений: 0", 17, Color.WHITE);
         deviceSummaryView.setTypeface(null, Typeface.BOLD);
-        deviceSummaryView.setPadding(dp(2), 0, 0, dp(14));
+        deviceSummaryView.setPadding(dp(2), 0, 0, dp(10));
         devicesPanel.addView(deviceSummaryView);
 
         LinearLayout deviceContent = new LinearLayout(this);
         deviceContent.setOrientation(LinearLayout.HORIZONTAL);
         devicesPanel.addView(deviceContent, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(440)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(400)));
 
         LinearLayout connectedCard = card();
         LinearLayout.LayoutParams connectedParams = new LinearLayout.LayoutParams(0,
@@ -350,7 +373,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         qrView.setBackgroundColor(Color.WHITE);
         qrView.setPadding(dp(8), dp(8), dp(8), dp(8));
         qrView.setFocusable(false);
-        LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(dp(210), dp(210));
+        LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(dp(190), dp(190));
         qrParams.gravity = Gravity.CENTER_HORIZONTAL;
         qrParams.setMargins(0, dp(4), 0, dp(12));
         qrCard.addView(qrView, qrParams);
