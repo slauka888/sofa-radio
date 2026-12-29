@@ -156,7 +156,7 @@ public final class PhoneControllerActivity extends Activity {
         info.setServiceName("Sofa-Radio-Phone-" + Integer.toHexString(android.os.Process.myPid()));
         info.setServiceType(PHONE_SERVICE_TYPE);
         info.setPort(presenceSocket.getLocalPort());
-        info.setAttribute("protocol", "1".getBytes(StandardCharsets.UTF_8));
+        info.setAttribute("protocol", "1");
         registrationListener = new NsdManager.RegistrationListener() {
             @Override public void onServiceRegistered(NsdServiceInfo service) { }
             @Override public void onRegistrationFailed(NsdServiceInfo service, int errorCode) { }
