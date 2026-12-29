@@ -34,7 +34,7 @@ jobs:
 
       - name: Validate signing secrets and restore private keystore
         env:
-          SOFA_RELEASE_KEYSTORE_BASE64: \${{ secrets.SOFA_RELEASE_KEYSTORE_BASE64 }}
+          SOFA_RELEASE_KEYSTORE_BASE64: ${{ secrets.SOFA_RELEASE_KEYSTORE_BASE64 }}
         shell: bash
         run: |
           if [ -z "$SOFA_RELEASE_KEYSTORE_BASE64" ]; then
@@ -51,10 +51,10 @@ jobs:
 
       - name: Build signed release APK
         env:
-          SOFA_RELEASE_KEYSTORE_FILE: \${{ github.workspace }}/android/app/sofa-radio-release.jks
-          SOFA_RELEASE_STORE_PASSWORD: \${{ secrets.SOFA_RELEASE_STORE_PASSWORD }}
-          SOFA_RELEASE_KEY_ALIAS: \${{ secrets.SOFA_RELEASE_KEY_ALIAS }}
-          SOFA_RELEASE_KEY_PASSWORD: \${{ secrets.SOFA_RELEASE_KEY_PASSWORD }}
+          SOFA_RELEASE_KEYSTORE_FILE: ${{ github.workspace }}/android/app/sofa-radio-release.jks
+          SOFA_RELEASE_STORE_PASSWORD: ${{ secrets.SOFA_RELEASE_STORE_PASSWORD }}
+          SOFA_RELEASE_KEY_ALIAS: ${{ secrets.SOFA_RELEASE_KEY_ALIAS }}
+          SOFA_RELEASE_KEY_PASSWORD: ${{ secrets.SOFA_RELEASE_KEY_PASSWORD }}
         run: gradle -p android :app:assembleRelease --stacktrace
 
       - name: Prepare stable download filename
@@ -74,7 +74,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: Sofa Radio \${{ github.ref_name }}
+          name: Sofa Radio ${{ github.ref_name }}
           generate_release_notes: true
           files: release/sofa-radio.apk
           fail_on_unmatched_files: true
