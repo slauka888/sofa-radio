@@ -2,7 +2,7 @@
 
 **Local-first home music room. No cloud room server, no accounts, no analytics.**
 
-The intended runtime is a device on the home Wi-Fi network acting as the room host. Other devices connect directly to it over the local network. If the local Wi-Fi connection is unavailable, the room is unavailable; Sofa Radio does not fall back to Cloudflare or another internet relay.
+The intended runtime is a device on the trusted home LAN acting as the room host. The TV can use Wi-Fi or Ethernet; phones connect directly over Wi-Fi on the same local network. If the local network is unavailable, the room is unavailable; Sofa Radio does not fall back to Cloudflare or another internet relay.
 
 ## Current repository contents
 
@@ -67,7 +67,7 @@ The receiver uses only the Python standard library and does not call the interne
 
 
 2. Install the same APK on an Android phone, or build the native iOS app on a Mac and install it on an iPhone/iPad.
-3. Connect the TV and phone to the same non-guest home Wi-Fi network.
+3. Connect the TV and phone to the same trusted, non-guest home network. The phone uses Wi-Fi; the TV can use Wi-Fi or Ethernet.
 4. Open Sofa Radio on the phone. It browses for the TV automatically and opens the local controller when the room is found.
 5. The TV also browses for native phone/controller announcements and shows how many controller apps it can see.
 6. If automatic discovery is unavailable on the router, scan the TV QR code and use the browser controller.
@@ -103,7 +103,7 @@ It does **not** contain audio, track names, room tokens, network IP addresses, o
 
 - Room traffic and discovery are local Wi-Fi only.
 - No Cloudflare Worker, Durable Object, R2, remote signaling server, analytics endpoint or cloud fallback is used.
-- The TV publishes its room token in the local mDNS service record to allow native phone apps to connect automatically. Devices able to browse the same trusted LAN can therefore discover the room token; use a trusted, non-guest home Wi-Fi network.
+- The TV publishes its room token in the local mDNS service record to allow native phone apps to connect automatically. Devices able to browse the same trusted LAN can therefore discover the room token; use a trusted, non-guest home network.
 - The QR token authorizes access to the local room; anyone who can reach the TV on the same LAN and obtain the token can control the room.
 - Audio is stored in the TV app's private storage.
 - The phone-to-TV upload currently has a 100 MiB per-file limit.
@@ -114,7 +114,7 @@ It does **not** contain audio, track names, room tokens, network IP addresses, o
 
 The TV's single QR opens `https://slauka888.github.io/sofa-radio/connect/`. The Android manifest declares this URL as a verified App Link: when the domain association is published, Android opens the installed app directly before the browser appears. If no app is installed, the page immediately redirects to the stable GitHub Release APK URL. The app-link association requires the permanent release-key fingerprint; finish it using [the Android App Links guide](docs/ANDROID_APP_LINKS.md). Until that public `assetlinks.json` file is deployed, opening the QR with an installed app may still reach the download page.
 
-The browser page is served from GitHub Pages, but the room itself is never hosted there. After installation, the Android app discovers the TV over mDNS on the local Wi‑Fi network.
+The browser page is served from GitHub Pages, but the room itself is never hosted there. After installation, the Android app discovers the TV over mDNS on the local network.
 
 The iOS controller source exists, but there is no public App Store/TestFlight build yet. iPhone users currently see an availability notice on the same QR landing page. The universal page requires internet to open; an already-installed controller can still discover the TV locally when the WAN connection is unavailable.
 
@@ -124,7 +124,7 @@ See the [Android stabilization plan](docs/ANDROID_STABILIZATION_PLAN.md) for the
 
 ## Current implementation status and limitations
 
-- Android foreground-service, Wi-Fi recovery and mDNS code has been added; real Android TV/phone lifecycle and network behavior have not yet been device-tested.
+- Android foreground-service, local-network recovery and mDNS code has been added; real Android TV/phone lifecycle and network behavior have not yet been device-tested.
 - The Android phone controller is native for discovery, reconnect and diagnostic export, and uses the TV-hosted web UI for playback controls and uploads.
 - The iOS SwiftUI/Bonjour controller project has been added with Wi-Fi recovery and a shareable local discovery log. Its simulator build is handled by GitHub Actions; it has not been tested on an iPhone/iPad.
 - The browser controller and native apps require the TV and phone to be reachable on the same LAN.
