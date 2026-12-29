@@ -32,6 +32,8 @@ The in-app updater offers **Stable** and **Test**. Test checks the latest publis
 
 The updater does not use draft PRs or raw CI artifacts as app updates. Only a signed, published pre-release appears in Test.
 
+The current PR changes CI/signing workflows, so its own PR CI run is intentionally not eligible for the signer. After PR #1 is approved and merged, run Android CI on `main`, then dispatch the preview signer using that successful main-branch run ID. Later feature PRs that do not modify CI/signing workflow files may be signed from their successful exact-head PR CI run after manual Environment approval.
+
 ## 4. Version-code policy
 
 The current stable release `v0.5.0` has:
@@ -94,13 +96,16 @@ Both workflows fail closed unless the Environment variable is exactly `true` and
 - verifies package metadata and the production certificate;
 - attaches `sofa-radio.apk` to the GitHub stable Release.
 
-A final stable release for `0.6.0` will have versionCode `6009999`, greater than all `0.6.0-preview.N` builds. The existing stable `v0.5.0` remains unchanged until an explicitly approved future release.
+A final stable release for `0.6.0` will have versionCode `6009999`, greater than all `0.6.0-preview.N` builds. The existing stable `v0.5.0` remains unchanged until an explicitly approved future release. After publishing stable `v0.6.0`, move `PREVIEW_BASE_VERSION` in the CI and preview signer workflows to the next planned version before creating another preview; never publish previews with the same base version that is already stable.
+
+Switching from a newer preview back to an older stable version is not an in-place update because Android rejects lower version codes. The Stable channel will be able to replace a preview once a newer stable version with a greater code is published. Users should not uninstall as the normal update path.
 
 ## 8. Verified state and honest limits
 
 - The last known stable release is `v0.5.0`.
 - PR #1 remains a public draft and is not merged.
-- The latest previously completed full CI run #162 passed build/lint/unit tests, controller visuals, Android TV and phone emulator previews.
+- Full CI run #165 (`52599972195`) on `20f3da1` passed build/lint/unit tests, controller visuals, Android TV and phone emulator previews.
+- Latest run #167 (`52600250851`) on `94544c9` passed build/lint/unit tests, preview candidate creation/upload, debug APK, and controller visuals; TV/phone emulator jobs were still running at the last status check. Recheck before treating that exact head as fully emulator-verified.
 - TV emulator uses `-noaudio`: it verifies navigation and rendering, not actual audio-reactive behaviour on physical TV hardware.
 - The in-app updater still opens Android's installer; the user must confirm, and some devices require the one-time “install unknown apps” permission.
 - The Environment and secret migration described above is a manual owner action and must be verified before protected signing is used.
