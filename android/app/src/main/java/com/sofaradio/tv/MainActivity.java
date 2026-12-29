@@ -275,7 +275,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         addressView.setPadding(0, 0, 0, dp(8));
         devicesPanel.addView(addressView);
 
-        TextView lanHint = text("После установки телефон сам найдёт телевизор в той же Wi‑Fi сети. Если приложение уже установлено, интернет для подключения не нужен.", 14, Color.GRAY);
+        TextView lanHint = text(getString(R.string.tv_lan_connection_hint), 14, Color.GRAY);
         lanHint.setPadding(0, 0, 0, dp(10));
         devicesPanel.addView(lanHint);
 
