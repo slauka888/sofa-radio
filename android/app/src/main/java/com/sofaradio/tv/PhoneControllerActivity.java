@@ -513,6 +513,7 @@ public final class PhoneControllerActivity extends Activity {
                 .setNegativeButton("Отмена", null)
                 .create();
         java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
+        searching.setOnCancelListener(ignored -> cancelled.set(true));
         searching.setOnShowListener(ignored -> searching.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
             cancelled.set(true);
             searching.dismiss();
