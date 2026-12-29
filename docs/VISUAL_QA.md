@@ -8,13 +8,13 @@ This document describes what GitHub Actions can render and what still requires a
 |---|---|---|---|
 | Phone remote page | Playwright + Chromium, 320/360/390/430/768 px | Queue collapsed/open, active track, transport state, responsive layout | Mock TV state and WebSocket; not a real phone/WebView session |
 | Android TV dashboard | Android TV emulator, API 28, 1920×1080 | Overview and Devices tabs | Emulator networking and remote hardware differ from a physical TV |
-| Android phone discovery screen | Android emulator, API 35, Pixel 7 Pro profile | Native discovery/onboarding screen | No real TV discovery or phone radio behavior is proven |
+| Android phone controller | Android emulator, API 35, Pixel 7 Pro profile + isolated CI-only local TV preview server | Native discovery screen, connected Android WebView controller, expanded queue, local diagnostics events | Uses simulated TV state over a real emulator WebView; no physical phone/TV radio or Wi-Fi behavior is proven |
 
 The preview workflows upload PNG screenshots as Actions artifacts named:
 
 - `sofa-radio-controller-visual-preview`
 - `sofa-radio-android-tv-emulator-preview`
-- `sofa-radio-android-phone-emulator-preview`
+- `sofa-radio-android-phone-emulator-preview` (discovery, connected WebView, queue-open state and local diagnostics event log)
 
 ## Privacy-safe controller diagnostics
 
@@ -28,7 +28,8 @@ TV-host diagnostics remain the source for authoritative room events such as actu
 
 1. Refine the compact phone remote after reviewing its five-width screenshot set; the current checks use Chromium with a mocked room state. Validate font scaling, touch behavior and WebView differences on a real Android device.
 2. The native phone discovery screen is condensed to two primary actions. An Android phone emulator screenshot confirms the compact layout; after a TV is discovered, the onboarding panel hides and the embedded remote takes the full viewport. A main-page load error returns to discovery. Still verify the connected WebView inside Android WebView against a real TV.
-3. The TV Overview has been changed to a two-column layout: playback/transport/actions on the left and a separately scrollable queue on the right. The queue now has D-pad focus with a visible focus border. Review the next Android TV emulator screenshots at 1080p, then validate navigation on an actual remote. The Devices panel QR card has also been shortened slightly.
+3. The connected phone controller is now also exercised inside Android WebView using a fixed debug-only URL (10.0.2.2:8765 and a CI token) with a local fake TV room. CI verifies the WebSocket-connected diagnostics event, opens the queue and checks the corresponding local event. This does not change release behavior or permit arbitrary debug URLs.
+4. The TV Overview has been changed to a two-column layout: playback/transport/actions on the left and a separately scrollable queue on the right. The queue now has D-pad focus with a visible focus border. Review the latest Android TV emulator screenshots at 1080p, then validate navigation on an actual remote. The Devices panel QR card has also been shortened slightly.
 4. Review the desktop diagnostics receiver's Windows interface and error/confirmation states.
 5. Review iOS screens separately after Android interactions stabilize.
 
@@ -48,7 +49,7 @@ TV-host diagnostics remain the source for authoritative room events such as actu
 - [x] Condensed phone discovery screen; controller fills the screen after discovery.
 - [x] TV Overview changed to side-by-side playback and queue layout; queue is D-pad focusable and scrollable.
 - [x] GitHub Actions Android TV and phone emulator screenshot jobs.
-- [ ] Connected-phone WebView visual test inside Android emulator with a live test room.
+- [x] Connected-phone WebView visual test inside Android emulator with an isolated fake local room; the full real TV/phone LAN path remains untested.
 - [ ] End-to-end diagnostics upload from phone to desktop receiver and explicit private-repository upload.
 - [ ] Physical TV/phone smoke tests and actual remote D-pad checks.
 

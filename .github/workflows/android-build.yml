@@ -6,6 +6,7 @@ on:
     paths:
       - 'android/**'
       - 'tools/controller_visual_test.mjs'
+      - 'tools/android_controller_preview_server.mjs'
       - '.github/workflows/android-build.yml'
   pull_request:
     paths:
@@ -231,15 +232,34 @@ jobs:
             adb exec-out screencap -p > artifacts/android-phone/phone-webview-controller.png
             DENSITY="$(adb shell wm density | awk '/Physical density/ {print $3}')"
             [ -n "$DENSITY" ] || DENSITY=420
-            HEIGHT="$(adb shell wm size | awk -F '[ x]+' '/Physical size/ {print $3}')"
-            [ -n "$HEIGHT" ] || HEIGHT=2400
-            QUEUE_TAP_Y=$((HEIGHT - (60 * DENSITY / 160)))
-            WIDTH="$(adb shell wm size | awk -F '[ x]+' '/Physical size/ {print $2}')"
+            for attempt in $(seq 1 20); do
+              if adb shell run-as com.sofaradio.tv cat files/diagnostics/events.jsonl 2>/dev/null | grep -q 'phone.controller_websocket_connected'; then
+                break
+              fi
+              sleep 1
+            done
+            adb shell run-as com.sofaradio.tv cat files/diagnostics/events.jsonl > artifacts/android-phone/phone-diagnostics-events.jsonl
+            grep -q 'phone.controller_websocket_connected' artifacts/android-phone/phone-diagnostics-events.jsonl
+            adb exec-out screencap -p > artifacts/android-phone/phone-webview-controller.png
+            DISPLAY_SIZE="$(adb shell wm size | awk -F ': ' '/Physical size/ {print $2}')"
+            WIDTH="${DISPLAY_SIZE%x*}"
+            HEIGHT="${DISPLAY_SIZE#*x}"
+            DENSITY="$(adb shell wm density | awk '/Physical density/ {print $3}')"
+            [ -n "$DENSITY" ] || DENSITY=420
             [ -n "$WIDTH" ] || WIDTH=1080
+            [ -n "$HEIGHT" ] || HEIGHT=2400
+            QUEUE_TAP_Y=$((HEIGHT - (68 * DENSITY / 160)))
             adb shell input tap "$((WIDTH / 2))" "$QUEUE_TAP_Y"
-            sleep 1
+            for attempt in $(seq 1 10); do
+              if adb shell run-as com.sofaradio.tv cat files/diagnostics/events.jsonl 2>/dev/null | grep -q 'phone.controller_queue_opened'; then
+                break
+              fi
+              sleep 1
+            done
             adb exec-out screencap -p > artifacts/android-phone/phone-webview-queue-open.png
-            adb logcat -d -s SofaRadioDiagnostics:I SofaRadioDiagnostics:W > artifacts/android-phone/phone-diagnostics-logcat.txt || true
+            adb shell run-as com.sofaradio.tv cat files/diagnostics/events.jsonl > artifacts/android-phone/phone-diagnostics-events.jsonl
+            cp "$RUNNER_TEMP/sofa-radio-preview-server.log" artifacts/android-phone/phone-preview-server.log
+            grep -q 'phone.controller_queue_opened' artifacts/android-phone/phone-diagnostics-events.jsonl
             test -s artifacts/android-phone/phone-discovery.png
             test -s artifacts/android-phone/phone-webview-controller.png
             test -s artifacts/android-phone/phone-webview-queue-open.png
@@ -248,5 +268,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sofa-radio-android-phone-emulator-preview
-          path: artifacts/android-phone/*.png
+          path: artifacts/android-phone/*
           if-no-files-found: warn
