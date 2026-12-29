@@ -33,6 +33,7 @@ import java.net.Inet4Address;
 import java.net.NetworkInterface;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Enumeration;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -65,7 +66,7 @@ public final class RoomHostService extends Service {
 
     private final IBinder binder = new LocalBinder();
     private final ArrayList<Track> queue = new ArrayList<>();
-    private final Set<String> discoveredPhones = ConcurrentHashMap.newKeySet();
+    private final Set<String> discoveredPhones = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private DiagnosticsLog diagnostics;
