@@ -240,6 +240,15 @@ public final class RoomHostService extends Service {
                 @Override public void onAvailable(Network network) {
                     mainHandler.post(() -> {
                         if (network.equals(activeLocalNetwork)) return;
+                        NetworkCapabilities capabilities = connectivityManager.getNetworkCapabilities(network);
+                        boolean wifi = capabilities != null
+                                && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+                        boolean ethernet = capabilities != null
+                                && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
+                        if (!RoomProtocolUtils.isLocalLanTransport(wifi, ethernet)) {
+                            diagnostics.info("network.non_lan_default_ignored");
+                            return;
+                        }
                         activeLocalNetwork = network;
                         diagnostics.info("network.local_available");
                         restartNsdForCurrentNetwork();
@@ -602,7 +611,8 @@ public final class RoomHostService extends Service {
     }
 
     private String findLocalIpv4() {
-        if (connectivityManager != null && activeLocalNetwork != null) {
+        if (connectivityManager != null) {
+            if (activeLocalNetwork == null) return null;
             try {
                 LinkProperties properties = connectivityManager.getLinkProperties(activeLocalNetwork);
                 if (properties != null) {
@@ -613,6 +623,7 @@ public final class RoomHostService extends Service {
                     }
                 }
             } catch (Exception ignored) { }
+            return null;
         }
         try {
             Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
