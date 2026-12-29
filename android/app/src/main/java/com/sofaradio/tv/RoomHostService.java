@@ -35,11 +35,9 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.net.Inet4Address;
-import java.net.NetworkInterface;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Enumeration;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -232,8 +230,9 @@ public final class RoomHostService extends Service {
         try {
             connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
             if (connectivityManager == null) {
+                status = "Android не предоставил доступ к информации о локальной сети.";
                 diagnostics.warn("network.connectivity_manager_unavailable");
-                startNsdDiscovery();
+                notifyObserver();
                 return;
             }
             networkCallback = new ConnectivityManager.NetworkCallback() {
@@ -271,13 +270,15 @@ public final class RoomHostService extends Service {
             } else {
                 NetworkRequest request = new NetworkRequest.Builder()
                         .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                        .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
                         .build();
                 connectivityManager.registerNetworkCallback(request, networkCallback);
             }
             diagnostics.info("network.local_monitor_registered");
         } catch (Exception error) {
+            status = "Не удалось определить локальную сеть телевизора.";
             diagnostics.error("network.local_monitor_failed", error);
-            startNsdDiscovery();
+            notifyObserver();
         }
     }
 
@@ -290,13 +291,20 @@ public final class RoomHostService extends Service {
     private void startNsdDiscovery() {
         try {
             WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-            boolean activeNetworkUsesWifi = true;
-            if (connectivityManager != null && activeLocalNetwork != null) {
-                NetworkCapabilities capabilities = connectivityManager.getNetworkCapabilities(activeLocalNetwork);
-                activeNetworkUsesWifi = capabilities != null
-                        && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+            if (connectivityManager == null || activeLocalNetwork == null) {
+                diagnostics.warn("mdns.skipped_without_local_network");
+                return;
             }
-            if (wifi != null && activeNetworkUsesWifi) {
+            NetworkCapabilities capabilities = connectivityManager.getNetworkCapabilities(activeLocalNetwork);
+            boolean activeNetworkIsWifi = capabilities != null
+                    && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+            boolean activeNetworkIsEthernet = capabilities != null
+                    && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
+            if (!RoomProtocolUtils.isLocalLanTransport(activeNetworkIsWifi, activeNetworkIsEthernet)) {
+                diagnostics.warn("mdns.skipped_non_lan_network");
+                return;
+            }
+            if (wifi != null && activeNetworkIsWifi) {
                 multicastLock = wifi.createMulticastLock("SofaRadioRoomService");
                 multicastLock.setReferenceCounted(false);
                 if (!multicastLock.isHeld()) multicastLock.acquire();
@@ -611,33 +619,24 @@ public final class RoomHostService extends Service {
     }
 
     private String findLocalIpv4() {
-        if (connectivityManager != null) {
-            if (activeLocalNetwork == null) return null;
-            try {
-                LinkProperties properties = connectivityManager.getLinkProperties(activeLocalNetwork);
-                if (properties != null) {
-                    for (LinkAddress link : properties.getLinkAddresses()) {
-                        java.net.InetAddress address = link.getAddress();
-                        if (address instanceof Inet4Address && !address.isLoopbackAddress()
-                                && address.isSiteLocalAddress()) return address.getHostAddress();
-                    }
-                }
-            } catch (Exception ignored) { }
-            return null;
-        }
+        if (connectivityManager == null || activeLocalNetwork == null) return null;
         try {
-            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
-            while (interfaces != null && interfaces.hasMoreElements()) {
-                NetworkInterface network = interfaces.nextElement();
-                if (!network.isUp() || network.isLoopback()) continue;
-                Enumeration<java.net.InetAddress> addresses = network.getInetAddresses();
-                while (addresses.hasMoreElements()) {
-                    java.net.InetAddress address = addresses.nextElement();
-                    if (address instanceof Inet4Address && !address.isLoopbackAddress()
-                            && address.isSiteLocalAddress()) return address.getHostAddress();
-                }
+            NetworkCapabilities capabilities = connectivityManager.getNetworkCapabilities(activeLocalNetwork);
+            boolean wifi = capabilities != null
+                    && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+            boolean ethernet = capabilities != null
+                    && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
+            if (!RoomProtocolUtils.isLocalLanTransport(wifi, ethernet)) return null;
+            LinkProperties properties = connectivityManager.getLinkProperties(activeLocalNetwork);
+            if (properties == null) return null;
+            for (LinkAddress link : properties.getLinkAddresses()) {
+                java.net.InetAddress address = link.getAddress();
+                if (address instanceof Inet4Address && !address.isLoopbackAddress()
+                        && address.isSiteLocalAddress()) return address.getHostAddress();
             }
-        } catch (Exception ignored) { }
+        } catch (Exception error) {
+            diagnostics.warn("network.local_address_lookup_failed");
+        }
         return null;
     }
 
