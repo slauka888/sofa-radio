@@ -1,0 +1,570 @@
+package com.sofaradio.tv;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
+import android.net.wifi.WifiManager;
+import android.os.Binder;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.content.pm.ServiceInfo;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.net.Inet4Address;
+import java.net.NetworkInterface;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+public final class RoomHostService extends Service {
+    public interface Observer {
+        void onRoomStateChanged(RoomHostService service);
+    }
+
+    public static final int PORT = 8787;
+    private static final int NOTIFICATION_ID = 8787;
+    private static final String CHANNEL_ID = "sofa_radio_room";
+    private static final String TV_SERVICE_TYPE = "_sofaradio._tcp.";
+    private static final String PHONE_SERVICE_TYPE = "_sofaradio-controller._tcp.";
+
+    public final class LocalBinder extends Binder {
+        public RoomHostService getService() { return RoomHostService.this; }
+    }
+
+    private static final class Track {
+        final String id;
+        final String title;
+        final File file;
+        Track(String id, String title, File file) {
+            this.id = id;
+            this.title = title;
+            this.file = file;
+        }
+    }
+
+    private final IBinder binder = new LocalBinder();
+    private final ArrayList<Track> queue = new ArrayList<>();
+    private final Set<String> discoveredPhones = ConcurrentHashMap.newKeySet();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private DiagnosticsLog diagnostics;
+    private LocalRoomServer server;
+    private MediaPlayer player;
+    private int currentIndex = -1;
+    private long stateVersion;
+    private String roomToken;
+    private String status = "Запускаем локальную комнату…";
+    private NsdManager nsdManager;
+    private NsdManager.RegistrationListener registrationListener;
+    private NsdManager.DiscoveryListener discoveryListener;
+    private WifiManager.MulticastLock multicastLock;
+    private Observer observer;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        createNotificationChannel();
+        enterForeground();
+        diagnostics = new DiagnosticsLog(this);
+        diagnostics.info("room_service.created");
+        loadOrCreateRoomToken();
+        restoreQueue();
+        startLocalRoom();
+        startNsdDiscovery();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        diagnostics.info("room_service.start_command");
+        return START_STICKY;
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return binder;
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        diagnostics.info("room_service.task_removed_kept_alive");
+        // The room is a started foreground service, not owned by the Activity task.
+        super.onTaskRemoved(rootIntent);
+    }
+
+    public void attachObserver(Observer value) {
+        observer = value;
+        notifyObserver();
+    }
+
+    public void detachObserver(Observer value) {
+        if (observer == value) observer = null;
+    }
+
+    private void notifyObserver() {
+        Observer target = observer;
+        if (target != null) mainHandler.post(() -> {
+            Observer latest = observer;
+            if (latest != null) latest.onRoomStateChanged(this);
+        });
+    }
+
+    private void enterForeground() {
+        Intent open = new Intent(this, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent contentIntent = PendingIntent.getActivity(this, 1, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CHANNEL_ID)
+                : new Notification.Builder(this);
+        builder.setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentTitle("Sofa Radio — комната работает")
+                .setContentText("Локальная комната доступна устройствам в домашнем Wi-Fi")
+                .setOngoing(true)
+                .setContentIntent(contentIntent)
+                .setCategory(Notification.CATEGORY_SERVICE)
+                .setVisibility(Notification.VISIBILITY_PUBLIC);
+        Notification notification = builder.build();
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        } else {
+            startForeground(NOTIFICATION_ID, notification);
+        }
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
+                "Sofa Radio — локальная комната", NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription("Показывает, что локальная музыкальная комната работает на телевизоре.");
+        channel.setShowBadge(false);
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager != null) manager.createNotificationChannel(channel);
+    }
+
+    private void loadOrCreateRoomToken() {
+        SharedPreferences prefs = getSharedPreferences("sofa_room", MODE_PRIVATE);
+        roomToken = prefs.getString("room_token", null);
+        if (roomToken == null || roomToken.length() < 16) {
+            byte[] bytes = new byte[18];
+            new SecureRandom().nextBytes(bytes);
+            roomToken = android.util.Base64.encodeToString(bytes,
+                    android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING | android.util.Base64.NO_WRAP);
+            prefs.edit().putString("room_token", roomToken).apply();
+            diagnostics.info("room.token_created");
+        } else {
+            diagnostics.info("room.token_restored");
+        }
+    }
+
+    private void startLocalRoom() {
+        try {
+            File musicDir = new File(getFilesDir(), "music");
+            if (!musicDir.exists() && !musicDir.mkdirs()) {
+                throw new IllegalStateException("Cannot create music folder");
+            }
+            server = new LocalRoomServer(this, PORT, roomToken, musicDir, new LocalRoomServer.Listener() {
+                @Override public JSONObject snapshot() { return buildSnapshot(); }
+                @Override public void onAction(String action) {
+                    mainHandler.post(() -> {
+                        if ("play".equals(action)) startPlayback();
+                        else if ("pause".equals(action)) pausePlayback();
+                        else if ("next".equals(action)) nextTrack();
+                        else if ("previous".equals(action)) previousTrack();
+                    });
+                }
+                @Override public void onUploaded(File file) {
+                    mainHandler.post(() -> addTrack(file, stripExtension(file.getName())));
+                }
+            }, diagnostics);
+            server.start(5000, false);
+            status = "Комната работает в локальной сети";
+            diagnostics.info("room.local_server_started");
+        } catch (Exception error) {
+            server = null;
+            status = "Не удалось запустить сервер комнаты";
+            diagnostics.error("room.start_failed", error);
+        }
+        notifyObserver();
+    }
+
+    private void startNsdDiscovery() {
+        try {
+            WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+            if (wifi != null) {
+                multicastLock = wifi.createMulticastLock("SofaRadioRoomService");
+                multicastLock.setReferenceCounted(false);
+                if (!multicastLock.isHeld()) multicastLock.acquire();
+            }
+            nsdManager = (NsdManager) getSystemService(NSD_SERVICE);
+            if (nsdManager == null) {
+                diagnostics.warn("mdns.manager_unavailable");
+                return;
+            }
+
+            NsdServiceInfo tvService = new NsdServiceInfo();
+            tvService.setServiceName("Sofa-Radio-TV");
+            tvService.setServiceType(TV_SERVICE_TYPE);
+            tvService.setPort(PORT);
+            tvService.setAttribute("token", roomToken.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            tvService.setAttribute("protocol", "1".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            registrationListener = new NsdManager.RegistrationListener() {
+                @Override public void onServiceRegistered(NsdServiceInfo info) {
+                    diagnostics.info("mdns.tv_service_registered");
+                    status = "Комната обнаруживается устройствами в Wi-Fi";
+                    notifyObserver();
+                }
+                @Override public void onRegistrationFailed(NsdServiceInfo info, int errorCode) {
+                    diagnostics.warn("mdns.tv_registration_failed_" + errorCode);
+                    status = "QR доступен; автообъявление mDNS не удалось";
+                    notifyObserver();
+                }
+                @Override public void onServiceUnregistered(NsdServiceInfo info) {
+                    diagnostics.info("mdns.tv_service_unregistered");
+                }
+                @Override public void onUnregistrationFailed(NsdServiceInfo info, int errorCode) {
+                    diagnostics.warn("mdns.tv_unregistration_failed");
+                }
+            };
+            nsdManager.registerService(tvService, NsdManager.PROTOCOL_DNS_SD, registrationListener);
+
+            discoveryListener = new NsdManager.DiscoveryListener() {
+                @Override public void onDiscoveryStarted(String type) {
+                    diagnostics.info("mdns.phone_discovery_started");
+                }
+                @Override public void onServiceFound(NsdServiceInfo service) {
+                    if (PHONE_SERVICE_TYPE.equals(service.getServiceType())) {
+                        discoveredPhones.add(service.getServiceName());
+                        diagnostics.info("mdns.phone_discovered");
+                        notifyObserver();
+                    }
+                }
+                @Override public void onServiceLost(NsdServiceInfo service) {
+                    if (PHONE_SERVICE_TYPE.equals(service.getServiceType())) {
+                        discoveredPhones.remove(service.getServiceName());
+                        diagnostics.info("mdns.phone_lost");
+                        notifyObserver();
+                    }
+                }
+                @Override public void onDiscoveryStopped(String type) {
+                    diagnostics.info("mdns.phone_discovery_stopped");
+                }
+                @Override public void onStartDiscoveryFailed(String type, int errorCode) {
+                    diagnostics.warn("mdns.phone_discovery_failed_" + errorCode);
+                    try { nsdManager.stopServiceDiscovery(this); } catch (Exception ignored) { }
+                }
+                @Override public void onStopDiscoveryFailed(String type, int errorCode) {
+                    diagnostics.warn("mdns.phone_discovery_stop_failed_" + errorCode);
+                }
+            };
+            nsdManager.discoverServices(PHONE_SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discoveryListener);
+        } catch (Exception error) {
+            diagnostics.error("mdns.start_failed", error);
+            status = "Комната доступна по QR; поиск устройств недоступен";
+            notifyObserver();
+        }
+    }
+
+    public synchronized void addTrack(File file, String title) {
+        if (file == null || !file.isFile()) return;
+        queue.add(new Track(java.util.UUID.randomUUID().toString(), title, file));
+        diagnostics.info("queue.track_added");
+        if (currentIndex < 0) currentIndex = 0;
+        saveQueue();
+        publishState();
+    }
+
+    private synchronized void restoreQueue() {
+        File file = new File(getFilesDir(), "room-queue.json");
+        if (!file.exists()) {
+            diagnostics.info("queue.restore_empty");
+            return;
+        }
+        try (FileInputStream input = new FileInputStream(file)) {
+            byte[] bytes = new byte[(int) file.length()];
+            int length = input.read(bytes);
+            JSONObject saved = new JSONObject(new String(bytes, 0, Math.max(length, 0),
+                    java.nio.charset.StandardCharsets.UTF_8));
+            JSONArray tracks = saved.optJSONArray("queue");
+            if (tracks != null) {
+                for (int i = 0; i < tracks.length(); i++) {
+                    JSONObject item = tracks.getJSONObject(i);
+                    File audio = new File(item.getString("path"));
+                    if (audio.isFile()) queue.add(new Track(item.getString("id"),
+                            item.getString("title"), audio));
+                }
+            }
+            currentIndex = queue.isEmpty() ? -1 :
+                    Math.max(0, Math.min(saved.optInt("currentIndex", 0), queue.size() - 1));
+            diagnostics.info("queue.restored_" + queue.size());
+        } catch (Exception error) {
+            diagnostics.error("queue.restore_failed", error);
+            queue.clear();
+            currentIndex = -1;
+        }
+    }
+
+    private synchronized void saveQueue() {
+        JSONArray tracks = new JSONArray();
+        try {
+            for (Track track : queue) {
+                JSONObject item = new JSONObject();
+                item.put("id", track.id);
+                item.put("title", track.title);
+                item.put("path", track.file.getAbsolutePath());
+                tracks.put(item);
+            }
+            JSONObject saved = new JSONObject();
+            saved.put("queue", tracks);
+            saved.put("currentIndex", currentIndex);
+            try (FileOutputStream output = new FileOutputStream(new File(getFilesDir(), "room-queue.json"))) {
+                output.write(saved.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        } catch (Exception error) {
+            diagnostics.error("queue.save_failed", error);
+        }
+    }
+
+    public synchronized void startPlayback() {
+        if (queue.isEmpty()) return;
+        if (currentIndex < 0) currentIndex = 0;
+        playIndex(currentIndex);
+    }
+
+    private synchronized void playIndex(int index) {
+        if (index < 0 || index >= queue.size()) return;
+        currentIndex = index;
+        releasePlayer();
+        player = new MediaPlayer();
+        try {
+            player.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build());
+            player.setDataSource(queue.get(index).file.getAbsolutePath());
+            player.setOnPreparedListener(mp -> {
+                diagnostics.info("playback.track_prepared");
+                mp.start();
+                publishState();
+            });
+            player.setOnCompletionListener(mp -> mainHandler.post(this::nextTrack));
+            player.setOnErrorListener((mp, what, extra) -> {
+                diagnostics.warn("playback.media_player_error_" + what + "_" + extra);
+                status = "Не удалось воспроизвести этот файл";
+                notifyObserver();
+                return true;
+            });
+            player.prepareAsync();
+        } catch (Exception error) {
+            diagnostics.error("playback.start_failed", error);
+            status = "Ошибка запуска воспроизведения";
+            releasePlayer();
+        }
+        saveQueue();
+        publishState();
+    }
+
+    public synchronized void togglePlayback() {
+        if (isPlaying()) pausePlayback(); else startPlayback();
+    }
+
+    public synchronized void pausePlayback() {
+        if (isPlaying()) {
+            try { player.pause(); } catch (Exception ignored) { }
+        }
+        diagnostics.info("playback.paused");
+        publishState();
+    }
+
+    public synchronized void pauseForBackground() {
+        if (isPlaying()) {
+            try { player.pause(); } catch (Exception ignored) { }
+            diagnostics.info("playback.paused_when_tv_app_backgrounded");
+            publishState();
+        }
+    }
+
+    public synchronized void nextTrack() {
+        if (queue.isEmpty()) return;
+        diagnostics.info("playback.next_requested");
+        int next = currentIndex < 0 ? 0 : (currentIndex + 1) % queue.size();
+        playIndex(next);
+    }
+
+    public synchronized void previousTrack() {
+        if (queue.isEmpty()) return;
+        diagnostics.info("playback.previous_requested");
+        int previous = currentIndex <= 0 ? queue.size() - 1 : currentIndex - 1;
+        playIndex(previous);
+    }
+
+    private synchronized boolean isPlaying() {
+        try { return player != null && player.isPlaying(); }
+        catch (IllegalStateException ignored) { return false; }
+    }
+
+    private void releasePlayer() {
+        if (player != null) {
+            try { player.stop(); } catch (Exception ignored) { }
+            try { player.release(); } catch (Exception ignored) { }
+            player = null;
+        }
+    }
+
+    private synchronized JSONObject buildSnapshot() {
+        JSONObject state = new JSONObject();
+        JSONArray tracks = new JSONArray();
+        try {
+            for (Track track : queue) {
+                JSONObject item = new JSONObject();
+                item.put("id", track.id);
+                item.put("title", track.title);
+                tracks.put(item);
+            }
+            state.put("version", stateVersion);
+            state.put("playing", isPlaying());
+            state.put("currentIndex", currentIndex);
+            state.put("currentTrack", currentIndex >= 0 && currentIndex < queue.size()
+                    ? queue.get(currentIndex).title : "");
+            state.put("queue", tracks);
+            state.put("clients", server == null ? 0 : server.getClientCount());
+            state.put("discoveredPhones", discoveredPhones.size());
+        } catch (JSONException ignored) { }
+        return state;
+    }
+
+    private synchronized void publishState() {
+        stateVersion++;
+        saveQueue();
+        if (server != null) server.broadcastState();
+        notifyObserver();
+    }
+
+    private String findLocalIpv4() {
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                NetworkInterface network = interfaces.nextElement();
+                if (!network.isUp() || network.isLoopback()) continue;
+                Enumeration<java.net.InetAddress> addresses = network.getInetAddresses();
+                while (addresses.hasMoreElements()) {
+                    java.net.InetAddress address = addresses.nextElement();
+                    if (address instanceof Inet4Address && !address.isLoopbackAddress()
+                            && address.isSiteLocalAddress()) return address.getHostAddress();
+                }
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    private String stripExtension(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
+    }
+
+    public synchronized String getLocalUrl() {
+        String ip = findLocalIpv4();
+        return ip == null ? "" : "http://" + ip + ":" + PORT + "/?token=" + roomToken;
+    }
+
+    public synchronized String getStatus() { return status; }
+    public synchronized boolean isRoomRunning() { return server != null; }
+    public synchronized int getClientCount() { return server == null ? 0 : server.getClientCount(); }
+    public int getDiscoveredPhoneCount() { return discoveredPhones.size(); }
+    public synchronized int getQueueCount() { return queue.size(); }
+    public synchronized int getCurrentIndex() { return currentIndex; }
+    public synchronized String getCurrentTrack() {
+        return currentIndex >= 0 && currentIndex < queue.size() ? queue.get(currentIndex).title : "";
+    }
+    public synchronized boolean getPlaying() { return isPlaying(); }
+    public synchronized ArrayList<String> getQueueTitles() {
+        ArrayList<String> result = new ArrayList<>();
+        for (Track track : queue) result.add(track.title);
+        return result;
+    }
+
+    public synchronized JSONObject buildDiagnosticsSummary() {
+        JSONObject summary = new JSONObject();
+        try {
+            String version = "unknown";
+            try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+            catch (Exception ignored) { }
+            summary.put("app", "Sofa Radio TV");
+            summary.put("app_version", version);
+            summary.put("android_release", Build.VERSION.RELEASE);
+            summary.put("sdk_int", Build.VERSION.SDK_INT);
+            summary.put("device_model", Build.MANUFACTURER + " " + Build.MODEL);
+            summary.put("room_running", server != null);
+            summary.put("room_port", PORT);
+            summary.put("connected_clients", server == null ? 0 : server.getClientCount());
+            summary.put("discovered_phone_apps", discoveredPhones.size());
+            summary.put("queue_count", queue.size());
+            summary.put("current_index", currentIndex);
+            summary.put("playing", isPlaying());
+            summary.put("state_version", stateVersion);
+            summary.put("background_room_service", true);
+            summary.put("analytics_enabled", false);
+            summary.put("cloud_fallback_enabled", false);
+            summary.put("contains_audio_files", false);
+            summary.put("contains_track_names", false);
+            summary.put("contains_room_token", false);
+        } catch (JSONException ignored) { }
+        return summary;
+    }
+
+    public DiagnosticsLog getDiagnostics() { return diagnostics; }
+
+    private void stopNsd() {
+        if (nsdManager != null && discoveryListener != null) {
+            try { nsdManager.stopServiceDiscovery(discoveryListener); } catch (Exception ignored) { }
+            discoveryListener = null;
+        }
+        if (nsdManager != null && registrationListener != null) {
+            try { nsdManager.unregisterService(registrationListener); } catch (Exception ignored) { }
+            registrationListener = null;
+        }
+        if (multicastLock != null) {
+            try { if (multicastLock.isHeld()) multicastLock.release(); } catch (Exception ignored) { }
+            multicastLock = null;
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        diagnostics.info("room_service.stopping");
+        stopNsd();
+        if (server != null) {
+            try { server.stop(); } catch (Exception ignored) { }
+            server = null;
+        }
+        releasePlayer();
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
+        else stopForeground(true);
+        super.onDestroy();
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent, int startId) {
+        // Kept as a started foreground service; no stopSelf() here.
+        diagnostics.info("room_service.task_removed_callback");
+        super.onTaskRemoved(rootIntent);
+    }
+}
