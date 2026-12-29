@@ -75,6 +75,7 @@ public final class RoomHostService extends Service {
     private LocalRoomServer server;
     private MediaPlayer player;
     private volatile boolean playbackRequested;
+    private boolean playerPrepared;
     private int currentIndex = -1;
     private long stateVersion;
     private String roomToken;
@@ -419,6 +420,18 @@ public final class RoomHostService extends Service {
         if (queue.isEmpty()) return;
         playbackRequested = true;
         if (currentIndex < 0) currentIndex = 0;
+        if (player != null) {
+            if (!playerPrepared) return;
+            try {
+                player.start();
+                diagnostics.info("playback.resumed");
+                publishState();
+                return;
+            } catch (Exception error) {
+                diagnostics.error("playback.resume_failed", error);
+                releasePlayer();
+            }
+        }
         playIndex(currentIndex);
     }
 
@@ -439,6 +452,7 @@ public final class RoomHostService extends Service {
                     try { mp.release(); } catch (Exception ignored) { }
                     return;
                 }
+                playerPrepared = true;
                 diagnostics.info("playback.track_prepared");
                 if (playbackRequested) {
                     try {
@@ -448,21 +462,25 @@ public final class RoomHostService extends Service {
                         playbackRequested = false;
                         status = "Не удалось запустить воспроизведение";
                         diagnostics.error("playback.start_after_prepare_failed", error);
+                        releasePlayer();
                     }
                 }
                 publishState();
             });
             player.setOnCompletionListener(mp -> {
                 if (mp != player) return;
+                releasePlayer();
                 mainHandler.post(() -> {
-                    if (playbackRequested && mp == player) nextTrack();
+                    if (playbackRequested) nextTrack();
                 });
             });
             player.setOnErrorListener((mp, what, extra) -> {
                 if (mp != player) return true;
                 playbackRequested = false;
+                playerPrepared = false;
                 diagnostics.warn("playback.media_player_error_" + what + "_" + extra);
                 status = "Не удалось воспроизвести этот файл";
+                releasePlayer();
                 notifyObserver();
                 return true;
             });
@@ -524,6 +542,7 @@ public final class RoomHostService extends Service {
     }
 
     private void releasePlayer() {
+        playerPrepared = false;
         if (player != null) {
             try { player.stop(); } catch (Exception ignored) { }
             try { player.release(); } catch (Exception ignored) { }
