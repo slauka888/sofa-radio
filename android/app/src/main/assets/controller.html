@@ -519,10 +519,11 @@ button:focus-visible {
   function setQueueOpen(open) {
     const changed = queueOpen !== !!open;
     queueOpen = !!open;
-    if (changed) logDiagnosticEvent(queueOpen ? 'queue.opened' : 'queue.closed');
     queueSheet.classList.toggle('open', queueOpen);
     queueToggle.setAttribute('aria-expanded', queueOpen ? 'true' : 'false');
     queueContent.hidden = !queueOpen;
+    // Record the transition only after the DOM state reflects the new panel visibility.
+    if (changed) logDiagnosticEvent(queueOpen ? 'queue.opened' : 'queue.closed');
   }
 
   function draw(state) {

@@ -15,11 +15,14 @@ function adb(args, options = {}) {
   });
 }
 
-function screenshot(name) {
+function screenshot(name, minimumBytes = 1) {
   const png = execFileSync('adb', ['exec-out', 'screencap', '-p'], {
     maxBuffer: 32 * 1024 * 1024,
     timeout: 30000
   });
+  if (png.length < minimumBytes) {
+    throw new Error(name + ' looks blank or incomplete (' + png.length + ' bytes; expected at least ' + minimumBytes + ').');
+  }
   fs.writeFileSync(path.join(output, name), png);
 }
 
@@ -94,7 +97,9 @@ async function main() {
   verifyPhoneActivity();
 
   let events = await waitForEvent('phone.controller_websocket_connected', 30000);
-  screenshot('phone-webview-controller.png');
+  events = await waitForEvent('phone.controller_page_loaded', 10000);
+  await delay(1500); // Let Chromium/WebView finish its first visual commit.
+  screenshot('phone-webview-controller.png', 100000);
 
   const { width, height } = parseDisplaySize();
   const density = parseDensity();
@@ -102,7 +107,15 @@ async function main() {
   adb(['shell', 'input', 'tap', String(Math.round(width / 2)), String(queueTapY)]);
 
   events = await waitForEvent('phone.controller_queue_opened', 10000);
-  screenshot('phone-webview-queue-open.png');
+  await delay(1200); // Wait for the bottom-sheet max-height transition to finish.
+  events = readDiagnostics();
+  const queueTransitions = events.split(/\\r?\\n/).filter(Boolean)
+    .map(line => JSON.parse(line))
+    .filter(row => row.event === 'phone.controller_queue_opened' || row.event === 'phone.controller_queue_closed');
+  if (queueTransitions.length === 0 || queueTransitions[queueTransitions.length - 1].event !== 'phone.controller_queue_opened') {
+    throw new Error('The queue did not remain open after the test tap.');
+  }
+  screenshot('phone-webview-queue-open.png', 250000);
   fs.writeFileSync(path.join(output, 'phone-diagnostics-events.jsonl'), events, 'utf8');
 
   const runnerTemp = process.env.RUNNER_TEMP;
