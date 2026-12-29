@@ -67,25 +67,29 @@ Neither artifact is a user-installable update.
 
 Only after these checks does the workflow sign the prebuilt APK and publish it as a GitHub pre-release. It accepts successful `push` or `workflow_dispatch` CI runs from `main` for this bootstrap case; feature-branch workflow changes cannot self-certify their own tests. The signing job does not check out or run scripts from the PR branch; PR code is treated only as APK input. The production key is exposed only to a job referencing the protected `sofa-radio-signing` Environment.
 
-## 6. Required one-time GitHub settings
+## 6. One-time GitHub approval gate
 
-Before using either signing workflow:
+The existing production signing credentials from `v0.5.0` are already configured as repository Actions secrets:
+- `SOFA_RELEASE_KEYSTORE_BASE64`
+- `SOFA_RELEASE_STORE_PASSWORD`
+- `SOFA_RELEASE_KEY_ALIAS`
+- `SOFA_RELEASE_KEY_PASSWORD`
+
+**Do not generate a new keystore, rotate the signing key, create duplicate secret values, or rename these existing secrets.** Both signing workflows continue to use the same credentials that signed the current stable APK.
+
+The one required GitHub setting is an Environment approval gate:
 
 1. Open repository Settings → Environments and create `sofa-radio-signing`.
-2. Add the repository owner as a **Required reviewer**. Do not enable self-review prevention if the owner is the only reviewer and must approve their own workflow dispatch.
-3. Restrict deployment branches/tags to `main` and stable `v*` tags using the environment's deployment branch/tag rules.
-4. Add the Environment variable `SOFA_SIGNING_ENVIRONMENT_READY` with the exact value `true`. Only do this after the required reviewer and deployment branch/tag restrictions are saved.
-5. Copy the current production signing values into Environment secrets with these new names:
-   - `SOFA_SIGNING_KEYSTORE_BASE64`
-   - `SOFA_SIGNING_STORE_PASSWORD`
-   - `SOFA_SIGNING_KEY_ALIAS`
-   - `SOFA_SIGNING_KEY_PASSWORD`
-6. Delete the old repository-level secrets `SOFA_RELEASE_KEYSTORE_BASE64`, `SOFA_RELEASE_STORE_PASSWORD`, `SOFA_RELEASE_KEY_ALIAS`, and `SOFA_RELEASE_KEY_PASSWORD`. The workflows no longer read those names, so they cannot silently fall back to the old repository-level copies.
-7. Configure Settings → Branches → `main`: require pull requests, require the Android CI checks, and block force-push and branch deletion.
+2. Add the repository owner as a **Required reviewer**.
+3. Restrict deployment branches/tags to `main` and `v*`.
+4. Leave prevent-self-review disabled if the owner is the only reviewer and must approve their own dispatch.
+5. Configure Settings → Branches → `main`: require pull requests and Android CI checks, and block force-push and branch deletion.
 
-GitHub environments can require human approval and keep Environment secrets unavailable until approval. On GitHub Free, required reviewers and Environment secrets are available for public repositories. See [GitHub deployment environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) and [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+The two signing jobs reference this Environment. GitHub pauses the signing job until the required reviewer approves it. No signing values are copied, re-entered, or stored twice.
 
-Both workflows fail closed unless the Environment variable is exactly `true` and all four Environment secrets exist. Until the Environment and secret migration are complete, do not run preview signing or stable release publishing. Existing repository-level secrets must be deleted manually; this repository connector cannot read or move secret values.
+Security boundary: GitHub withholds repository Actions secrets from fork-originated `pull_request` workflows. A person with write access who opens a same-repository PR can access repository secrets from a PR workflow if they explicitly add a step to do so. Keep write access limited to trusted maintainers and require review/CI before merging workflow changes. The preview signer independently rejects PRs that modify CI or signing workflows.
+
+The repository connector available to this assistant cannot create Environments, add required reviewers, or configure branch protection. Those Settings changes must be done in GitHub by the repository owner.
 
 ## 7. Stable release
 
