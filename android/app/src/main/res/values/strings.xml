@@ -9,6 +9,7 @@
     <string name="diagnostics_preparing">Готовлю диагностический ZIP…</string>
     <string name="diagnostics_sent">✓ Диагностика отправлена на компьютер по Wi‑Fi.</string>
     <string name="diagnostics_send_failed">Не удалось передать ZIP. Проверьте Wi‑Fi, IP, код и Firewall ПК.</string>
+    <string name="tv_lan_connection_hint">После установки телефон сам найдёт телевизор в той же домашней сети. Если автообнаружение не сработало, откройте локальный адрес комнаты ниже в браузере телефона. Для локального подключения интернет не нужен.</string>
     <string name="phone_title">SOFA RADIO</string>
     <string name="phone_searching">Ищем телевизор Sofa Radio в домашней Wi‑Fi сети…</string>
     <string name="phone_connecting_to_tv">Подключаемся к %1$s напрямую по Wi‑Fi…</string>
