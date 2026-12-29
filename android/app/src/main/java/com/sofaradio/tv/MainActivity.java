@@ -1,6 +1,8 @@
 package com.sofaradio.tv;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.os.Build;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Bitmap;
@@ -17,7 +19,9 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
+import android.text.InputType;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -35,6 +39,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.net.Inet4Address;
 import java.net.NetworkInterface;
 import java.security.SecureRandom;
@@ -45,6 +51,8 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private static final int PORT = 8787;
@@ -52,6 +60,9 @@ public final class MainActivity extends Activity {
 
     private final ArrayList<Track> queue = new ArrayList<>();
     private LocalRoomServer server;
+    private DiagnosticsLog diagnostics;
+    private final ExecutorService diagnosticExecutor = Executors.newSingleThreadExecutor();
+    private Thread.UncaughtExceptionHandler previousExceptionHandler;
     private MediaPlayer player;
     private int currentIndex = -1;
     private long stateVersion = 0;
@@ -80,6 +91,9 @@ public final class MainActivity extends Activity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        diagnostics = new DiagnosticsLog(this);
+        installExceptionLogging();
+        diagnostics.info("app.started");
         buildUi();
         restoreQueue();
         startLocalRoom();
@@ -119,6 +133,10 @@ public final class MainActivity extends Activity {
         Button add = button("＋ Добавить музыку на телевизор");
         add.setOnClickListener(v -> openAudioPicker());
         root.addView(add);
+
+        Button diagnosticsButton = button("Отправить диагностику на ПК");
+        diagnosticsButton.setOnClickListener(v -> showDiagnosticsDialog());
+        root.addView(diagnosticsButton);
 
         Button play = button("▶ Играть / Пауза");
         play.setOnClickListener(v -> togglePlayback());
@@ -187,8 +205,9 @@ public final class MainActivity extends Activity {
                 @Override public void onUploaded(File file) {
                     runOnUiThread(() -> addTrack(file, stripExtension(file.getName())));
                 }
-            });
+            }, diagnostics);
             server.start(NanoHttpdTimeout.READ_TIMEOUT, false);
+            diagnostics.info("room.local_server_started");
             String ip = findLocalIpv4();
             if (ip == null) {
                 statusView.setText("Сервер запущен, но Wi-Fi/локальный IP не найден.");
@@ -202,6 +221,7 @@ public final class MainActivity extends Activity {
             registerNsd();
             updateUi();
         } catch (Exception e) {
+            diagnostics.error("room.start_failed", e);
             statusView.setText("Не удалось запустить локальную комнату: " + e.getMessage());
         }
     }
@@ -250,10 +270,12 @@ public final class MainActivity extends Activity {
             service.setPort(PORT);
             registrationListener = new NsdManager.RegistrationListener() {
                 @Override public void onServiceRegistered(NsdServiceInfo info) {
-                    runOnUiThread(() -> statusView.setText("● Sofa Radio доступен в Wi-Fi: " + info.getServiceName()));
+                    diagnostics.info("mdns.service_registered");
+                runOnUiThread(() -> statusView.setText("● Sofa Radio доступен в Wi-Fi: " + info.getServiceName()));
                 }
                 @Override public void onRegistrationFailed(NsdServiceInfo info, int errorCode) {
-                    runOnUiThread(() -> statusView.setText("QR работает; автообнаружение пока недоступно (" + errorCode + ")."));
+                    diagnostics.warn("mdns.registration_failed");
+                runOnUiThread(() -> statusView.setText("QR работает; автообнаружение пока недоступно (" + errorCode + ")."));
                 }
                 @Override public void onServiceUnregistered(NsdServiceInfo info) { }
                 @Override public void onUnregistrationFailed(NsdServiceInfo info, int errorCode) { }
@@ -302,6 +324,7 @@ public final class MainActivity extends Activity {
                 importUri(data.getData());
             }
         } catch (Exception e) {
+            diagnostics.error("audio.import_failed", e);
             statusView.setText("Ошибка добавления файла: " + e.getMessage());
         }
     }
@@ -340,6 +363,7 @@ public final class MainActivity extends Activity {
 
     private void addTrack(File file, String title) {
         queue.add(new Track(UUID.randomUUID().toString(), title, file));
+        diagnostics.info("queue.track_added");
         saveQueue();
         if (currentIndex < 0) currentIndex = 0;
         updateUi();
@@ -404,14 +428,19 @@ public final class MainActivity extends Activity {
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build());
             player.setDataSource(queue.get(index).file.getAbsolutePath());
-            player.setOnPreparedListener(MediaPlayer::start);
+            player.setOnPreparedListener(mp -> {
+                diagnostics.info("playback.track_prepared");
+                mp.start();
+            });
             player.setOnCompletionListener(mp -> runOnUiThread(this::nextTrack));
             player.setOnErrorListener((mp, what, extra) -> {
+                diagnostics.warn("playback.media_player_error");
                 runOnUiThread(() -> statusView.setText("Не удалось воспроизвести этот файл."));
                 return true;
             });
             player.prepareAsync();
         } catch (Exception e) {
+            diagnostics.error("playback.start_failed", e);
             statusView.setText("Ошибка запуска трека: " + e.getMessage());
             releasePlayer();
         }
@@ -426,6 +455,7 @@ public final class MainActivity extends Activity {
 
     private void pausePlayback() {
         if (player != null && player.isPlaying()) player.pause();
+        diagnostics.info("playback.paused");
         updateUi();
         publishState();
     }
@@ -495,6 +525,139 @@ public final class MainActivity extends Activity {
         queueView.setText(list.toString());
     }
 
+
+    private void installExceptionLogging() {
+        previousExceptionHandler = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            diagnostics.error("app.uncaught_exception", error);
+            if (previousExceptionHandler != null) previousExceptionHandler.uncaughtException(thread, error);
+        });
+    }
+
+    private void showDiagnosticsDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(22), dp(8), dp(22), 0);
+        TextView hint = text("Запусти Sofa Radio Debug Receiver на компьютере. Введи его локальный IPv4-адрес и код сопряжения из окна программы.", 14, Color.LTGRAY);
+        form.addView(hint);
+        EditText address = new EditText(this);
+        address.setSingleLine(true);
+        address.setInputType(InputType.TYPE_CLASS_TEXT);
+        address.setHint("IP компьютера, например 192.168.1.25");
+        form.addView(address);
+        EditText pin = new EditText(this);
+        pin.setSingleLine(true);
+        pin.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        pin.setHint("8-значный код из программы на ПК");
+        form.addView(pin);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Передать диагностику по Wi-Fi")
+                .setView(form)
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Отправить ZIP", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String host = address.getText().toString().trim();
+            String code = pin.getText().toString().trim().toUpperCase(Locale.ROOT);
+            if (!isPrivateIpv4(host)) {
+                address.setError("Нужен локальный IPv4, например 192.168.1.25");
+                return;
+            }
+            if (!code.matches("[A-F0-9]{8}")) {
+                pin.setError("Нужен 8-значный код из программы на ПК");
+                return;
+            }
+            dialog.dismiss();
+            sendDiagnosticsToPc(host, code);
+        }));
+        dialog.show();
+    }
+
+    private boolean isPrivateIpv4(String value) {
+        String[] parts = value.split("\\.");
+        if (parts.length != 4) return false;
+        int[] octets = new int[4];
+        try {
+            for (int i = 0; i < 4; i++) {
+                octets[i] = Integer.parseInt(parts[i]);
+                if (octets[i] < 0 || octets[i] > 255) return false;
+            }
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        return octets[0] == 10
+                || (octets[0] == 192 && octets[1] == 168)
+                || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31);
+    }
+
+    private JSONObject buildDiagnosticsSummary() {
+        JSONObject summary = new JSONObject();
+        try {
+            String version = "unknown";
+            try {
+                version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Exception ignored) { }
+            summary.put("app", "Sofa Radio TV");
+            summary.put("app_version", version);
+            summary.put("android_release", Build.VERSION.RELEASE);
+            summary.put("sdk_int", Build.VERSION.SDK_INT);
+            summary.put("device_model", Build.MANUFACTURER + " " + Build.MODEL);
+            summary.put("room_running", server != null);
+            summary.put("room_port", PORT);
+            summary.put("connected_clients", server == null ? 0 : server.getClientCount());
+            summary.put("queue_count", queue.size());
+            summary.put("current_index", currentIndex);
+            summary.put("playing", isPlaying());
+            summary.put("state_version", stateVersion);
+            summary.put("analytics_enabled", false);
+            summary.put("cloud_fallback_enabled", false);
+            summary.put("contains_audio_files", false);
+            summary.put("contains_track_names", false);
+            summary.put("contains_room_token", false);
+        } catch (JSONException ignored) { }
+        return summary;
+    }
+
+    private void sendDiagnosticsToPc(String host, String pin) {
+        statusView.setText("Готовлю диагностический ZIP…");
+        diagnosticExecutor.execute(() -> {
+            File archive = new File(getCacheDir(), "sofa-radio-diagnostics.zip");
+            HttpURLConnection connection = null;
+            try {
+                diagnostics.exportZip(archive, buildDiagnosticsSummary());
+                URL url = new URL("http://" + host + ":8790/upload");
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(7000);
+                connection.setReadTimeout(20000);
+                connection.setDoOutput(true);
+                connection.setUseCaches(false);
+                connection.setFixedLengthStreamingMode(archive.length());
+                connection.setRequestProperty("Content-Type", "application/zip");
+                connection.setRequestProperty("X-Sofa-Pin", pin);
+                try (InputStream input = new FileInputStream(archive);
+                     java.io.OutputStream output = connection.getOutputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                    output.flush();
+                }
+                int responseCode = connection.getResponseCode();
+                if (responseCode < 200 || responseCode >= 300) {
+                    throw new java.io.IOException("Receiver returned HTTP " + responseCode);
+                }
+                diagnostics.info("diagnostics.sent_to_pc");
+                runOnUiThread(() -> statusView.setText("✓ Диагностика отправлена на компьютер по Wi-Fi."));
+            } catch (Exception e) {
+                diagnostics.error("diagnostics.send_failed", e);
+                runOnUiThread(() -> statusView.setText("Не удалось передать ZIP. Проверьте Wi-Fi, IP, код и Firewall ПК."));
+            } finally {
+                if (connection != null) connection.disconnect();
+                if (archive.exists()) archive.delete();
+            }
+        });
+    }
+
     private void stopNsd() {
         if (nsdManager != null && registrationListener != null) {
             try { nsdManager.unregisterService(registrationListener); } catch (Exception ignored) { }
@@ -508,12 +671,15 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        diagnostics.info("app.stopping");
         stopNsd();
         if (server != null) {
             try { server.stop(); } catch (Exception ignored) { }
             server = null;
         }
         releasePlayer();
+        diagnosticExecutor.shutdownNow();
+        if (previousExceptionHandler != null) Thread.setDefaultUncaughtExceptionHandler(previousExceptionHandler);
         super.onDestroy();
     }
 }
