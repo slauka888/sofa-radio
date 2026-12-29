@@ -105,11 +105,8 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
             roomService.pauseForBackground();
             roomService.detachObserver(this);
         }
-        if (serviceBound) {
-            try { unbindService(serviceConnection); } catch (Exception ignored) { }
-            serviceBound = false;
-        }
-        roomService = null;
+        // Keep the binding across temporary system activities such as the audio picker.
+        // The started foreground service remains independent from this Activity either way.
         super.onStop();
     }
 
@@ -443,6 +440,12 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
     @Override
     protected void onDestroy() {
+        if (roomService != null) roomService.detachObserver(this);
+        if (serviceBound) {
+            try { unbindService(serviceConnection); } catch (Exception ignored) { }
+            serviceBound = false;
+        }
+        roomService = null;
         diagnosticExecutor.shutdown();
         super.onDestroy();
     }
