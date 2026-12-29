@@ -96,6 +96,13 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         Intent service = new Intent(this, RoomHostService.class);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
         else startService(service);
+        if (serviceBound) {
+            if (roomService != null) {
+                roomService.attachObserver(this);
+                renderRoomState(roomService);
+            }
+            return;
+        }
         serviceBound = bindService(service, serviceConnection, BIND_AUTO_CREATE);
     }
 
