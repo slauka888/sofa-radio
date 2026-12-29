@@ -32,6 +32,21 @@ jobs:
           pathlib.Path("/tmp/sofa-radio-inline.js").write_text(script, encoding="utf-8")
           PY
           node --check /tmp/sofa-radio-inline.js
+      - name: Validate universal install page
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          html = pathlib.Path("connect/index.html").read_text(encoding="utf-8")
+          start = html.rfind("<script>")
+          end = html.find("</script>", start)
+          if start < 0 or end < 0:
+              raise SystemExit("Universal connect script not found")
+          script = html[start + len("<script>"):end]
+          pathlib.Path("/tmp/sofa-radio-connect.js").write_text(script, encoding="utf-8")
+          if "releases/latest/download/sofa-radio.apk" not in html:
+              raise SystemExit("Stable APK download URL missing")
+          PY
+          node --check /tmp/sofa-radio-connect.js
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
