@@ -44,6 +44,7 @@ public final class PhoneControllerActivity extends Activity {
     private boolean pageOpened;
     private DiagnosticsLog diagnostics;
     private String currentServiceName = "";
+    private String currentRoomUrl = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -229,10 +230,10 @@ public final class PhoneControllerActivity extends Activity {
                 });
             }
             @Override public void onServiceLost(NsdServiceInfo service) {
-                if (service.getServiceName().equals(currentServiceName) && !pageOpened) {
+                if (service.getServiceName().equals(currentServiceName)) {
                     diagnostics.warn("mdns.tv_service_lost");
-                    setStatus("Телевизор временно не виден в сети. Продолжаем поиск…");
                     resolving.set(false);
+                    if (!pageOpened) setStatus("Телевизор временно не виден в сети. Продолжаем поиск…");
                 }
             }
             @Override public void onDiscoveryStopped(String type) { }
@@ -248,9 +249,11 @@ public final class PhoneControllerActivity extends Activity {
 
     private void openRoom(String url, String serviceName) {
         runOnUiThread(() -> {
-            if (pageOpened || isFinishing()) return;
+            if (isFinishing() || url.equals(currentRoomUrl)) return;
+            boolean reconnect = pageOpened;
             pageOpened = true;
-            diagnostics.info("phone.room_controller_opened");
+            currentRoomUrl = url;
+            diagnostics.info(reconnect ? "phone.room_address_refreshed" : "phone.room_controller_opened");
             statusView.setText("Подключаемся к " + serviceName + " напрямую по Wi-Fi…");
             webView.setVisibility(View.VISIBLE);
             webView.loadUrl(url);
@@ -267,6 +270,7 @@ public final class PhoneControllerActivity extends Activity {
             webView.loadUrl("about:blank");
             webView.setVisibility(View.GONE);
             pageOpened = false;
+            currentRoomUrl = "";
         }
         browseForTelevisions();
     }
