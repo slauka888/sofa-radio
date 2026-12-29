@@ -17,6 +17,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -84,6 +85,32 @@ def build_contents_payload(data: bytes, filename: str, branch: str) -> dict[str,
         "content": base64.b64encode(data).decode("ascii"),
         "branch": branch,
     }
+
+
+def read_diagnostics_archive(archive_path: Path) -> tuple[dict[str, bytes], dict[str, Any]]:
+    """Extract only the known text files from a validated diagnostics ZIP."""
+    try:
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            names = set(archive.namelist())
+            if "diagnostics.json" not in names or "events.jsonl" not in names:
+                raise GitHubSyncError("В ZIP отсутствуют обязательные файлы диагностики.")
+            if archive.testzip() is not None:
+                raise GitHubSyncError("Диагностический ZIP повреждён.")
+            summary_data = archive.read("diagnostics.json")
+            summary = json.loads(summary_data.decode("utf-8"))
+            if not isinstance(summary, dict):
+                raise GitHubSyncError("diagnostics.json имеет неверный формат.")
+            files: dict[str, bytes] = {"diagnostics.json": summary_data}
+            for name in ("events.jsonl", "events.previous.jsonl"):
+                if name in names:
+                    raw = archive.read(name)
+                    raw.decode("utf-8")
+                    files[name] = raw
+            return files, summary
+    except GitHubSyncError:
+        raise
+    except (OSError, zipfile.BadZipFile, KeyError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise GitHubSyncError(f"Не удалось безопасно прочитать диагностический ZIP: {error}") from error
 
 
 class GitHubDiagnosticsSync:
@@ -270,13 +297,47 @@ class GitHubDiagnosticsSync:
         )
         return self._ensure_private_repo(self._get_token())
 
+    def _put_repository_file(
+        self,
+        token: str,
+        branch: str,
+        path: str,
+        data: bytes,
+        message: str,
+    ) -> dict[str, Any]:
+        encoded_path = urllib.parse.quote(path, safe="/")
+        api_path = f"/repos/{self.repo_full_name}/contents/{encoded_path}"
+        existing_sha: str | None = None
+        try:
+            existing = self._api_request(
+                token, "GET", api_path + "?ref=" + urllib.parse.quote(branch, safe="")
+            )
+            candidate = existing.get("sha")
+            if isinstance(candidate, str):
+                existing_sha = candidate
+        except GitHubApiError as error:
+            if error.status != 404:
+                raise
+
+        payload = build_contents_payload(data, Path(path).name, branch)
+        payload["message"] = message
+        if existing_sha:
+            payload["sha"] = existing_sha
+        return self._api_request(token, "PUT", api_path, payload)
+
     def upload_zip(self, archive_path: Path) -> str:
         if not self.repo_full_name:
             raise GitHubSyncError("Сначала подключи GitHub и создай приватный репозиторий.")
         if not archive_path.is_file():
             raise GitHubSyncError("Диагностический ZIP больше не найден на компьютере.")
-        data = archive_path.read_bytes()
-        payload = build_contents_payload(data, archive_path.name, "main")
+        if archive_path.stat().st_size > MAX_GITHUB_UPLOAD:
+            raise GitHubSyncError(
+                "Этот ZIP больше 15 МБ. Для GitHub-загрузки предел сейчас 15 МБ; "
+                "локальная копия сохранена на компьютере."
+            )
+
+        readable_files, summary = read_diagnostics_archive(archive_path)
+        archive_data = archive_path.read_bytes()
         token = self._get_token()
         repository = self._api_request(
             token, "GET", f"/repos/{self.repo_full_name}"
@@ -285,19 +346,62 @@ class GitHubDiagnosticsSync:
         if full_name.lower() != self.repo_full_name.lower():
             raise GitHubSyncError("Назначение загрузки изменилось; файл не отправлен.")
         branch = repository.get("default_branch") or "main"
-        payload["branch"] = branch
-        safe_name = Path(archive_path.name).name
-        encoded_path = urllib.parse.quote(
-            f"diagnostics/{safe_name}", safe="/"
-        )
-        result = self._api_request(
+
+        batch_id = archive_path.stem
+        prefix = "sofa-radio-diagnostics-"
+        if batch_id.startswith(prefix):
+            batch_id = batch_id[len(prefix):]
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", batch_id):
+            raise GitHubSyncError("Не удалось сформировать имя папки для диагностики.")
+
+        for name, data in readable_files.items():
+            self._put_repository_file(
+                token,
+                branch,
+                f"diagnostics/{batch_id}/{name}",
+                data,
+                f"Store readable Sofa Radio diagnostics: {name}",
+            )
+
+        self._put_repository_file(
             token,
-            "PUT",
-            f"/repos/{self.repo_full_name}/contents/{encoded_path}",
-            payload,
+            branch,
+            f"archives/{archive_path.name}",
+            archive_data,
+            f"Archive Sofa Radio diagnostics: {archive_path.name}",
         )
-        return (
-            result.get("content", {}).get("html_url")
-            or result.get("commit", {}).get("html_url")
-            or f"https://github.com/{self.repo_full_name}"
+
+        text_paths = [
+            f"diagnostics/{batch_id}/diagnostics.json",
+            f"diagnostics/{batch_id}/events.jsonl",
+        ]
+        if "events.previous.jsonl" in readable_files:
+            text_paths.append(f"diagnostics/{batch_id}/events.previous.jsonl")
+        device = str(summary.get("device_model", "unknown")).replace("\\n", " ")[:120]
+        version = str(summary.get("app_version", "unknown")).replace("\\n", " ")[:40]
+        latest_lines = [
+            "# Latest Sofa Radio diagnostics",
+            "",
+            f"- Device: {device}",
+            f"- App version: {version}",
+            f"- Archive: [download ZIP](archives/{archive_path.name})",
+            "",
+            "## Readable diagnostic files",
+            "",
+        ]
+        latest_lines.extend(f"- [{Path(item).name}]({item})" for item in text_paths)
+        latest_lines.extend([
+            "",
+            "The archive and text exports contain technical app/device diagnostics only.",
+            "This file is updated after each successful diagnostic upload.",
+            "",
+        ])
+        latest_path = "latest.md"
+        self._put_repository_file(
+            token,
+            branch,
+            latest_path,
+            "\\n".join(latest_lines).encode("utf-8"),
+            "Update latest Sofa Radio diagnostics index",
         )
+        return f"https://github.com/{self.repo_full_name}/blob/{branch}/latest.md"
