@@ -451,7 +451,10 @@ public final class RoomHostService extends Service {
         playbackRequested = true;
         if (currentIndex < 0) currentIndex = 0;
         if (player != null) {
-            if (!playerPrepared) return;
+            if (!playerPrepared) {
+                publishState();
+                return;
+            }
             try {
                 player.start();
                 diagnostics.info("playback.resumed");
