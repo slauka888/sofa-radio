@@ -75,7 +75,7 @@ This is a future manual test plan. No real-device checks are implied by this doc
 - [ ] Let a track finish; the next item starts only while playback remains requested. Pause around the transition and confirm no unexpected auto-start.
 - [ ] Confirm the TV log contains the matching `remote_command.*`, `audio.uploaded`, `queue.track_added` and `playback.track_prepared` events.
 - [ ] Leave the phone controller connected and idle for at least 10 minutes. Confirm the WebSocket remains connected without periodic reconnects; server diagnostics should show `websocket.heartbeat_started` and no repeating 5-second `SocketTimeoutException` events.
-- [ ] Confirm server state broadcasts do not generate `NetworkOnMainThreadException`; the new implementation must write WebSocket frames only from its socket I/O executor.
+- [ ] Confirm server state broadcasts do not generate `NetworkOnMainThreadException`; state frames and heartbeat Ping frames must be written from the socket I/O executor.
 - [ ] Confirm the audio file remains on the TV and plays with Wi-Fi internet access disabled, as long as the local Wi-Fi LAN remains active.
 
 ## 8. Diagnostics
