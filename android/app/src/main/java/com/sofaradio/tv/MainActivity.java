@@ -199,6 +199,8 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         statusView = text("Запускаем комнату…", 14, Color.rgb(207, 242, 163));
         statusView.setTypeface(null, Typeface.BOLD);
+        statusView.setMaxLines(2);
+        statusView.setMaxWidth(dp(680));
         statusView.setPadding(dp(16), dp(10), dp(16), dp(10));
         statusView.setBackground(pillBackground(Color.rgb(30, 43, 33), Color.rgb(67, 92, 57)));
         header.addView(statusView);
@@ -302,7 +304,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         LinearLayout deviceContent = new LinearLayout(this);
         deviceContent.setOrientation(LinearLayout.HORIZONTAL);
         devicesPanel.addView(deviceContent, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(440)));
 
         LinearLayout connectedCard = card();
         LinearLayout.LayoutParams connectedParams = new LinearLayout.LayoutParams(0,
