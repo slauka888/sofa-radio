@@ -10,7 +10,7 @@
     <path android:fillColor="#B5F36D" android:pathData="M48,98h8v-20c0,-8 12,-8 12,0v8h28v-8c0,-8 12,-8 12,0v20h8v27h-76z" />
     <path android:fillColor="#101018" android:pathData="M56,106h52v10h-52z" />
     <path android:fillColor="#B5F36D" android:pathData="M60,125h6v8h-6zM102,125h6v8h-6z" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:fillType="evenOdd"
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
         android:pathData="M134,62 C126,59 120,64 121,70 C122,78 137,75 137,85 C137,94 126,96 120,90 L120,90" />
     <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
         android:pathData="M143,67 C143,60 157,60 157,67 L157,104 C157,111 143,111 143,104 Z" />
