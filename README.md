@@ -17,6 +17,7 @@ The intended runtime is a device on the trusted home LAN acting as the room host
   - QR code and the locally hosted browser controller remain available as a fallback
   - direct audio-file upload from the phone to the TV over the LAN
   - persistent local event/error log, diagnostic ZIP export and direct local-LAN transfer to the desktop receiver
+  - one-tap version check and APK download/install flow on both TV and Android phone; Android performs the final install confirmation
 - `ios/SofaRadioController/` — native SwiftUI iOS controller project:
   - Bonjour discovery of the TV service
   - advertises the phone controller service so the TV can see the phone
@@ -24,7 +25,7 @@ The intended runtime is a device on the trusted home LAN acting as the room host
   - re-runs Bonjour discovery when Wi-Fi is lost or restored
   - keeps a small local JSONL discovery log that can be shared from the app menu
   - local-network privacy descriptions and Bonjour service declarations are included
-- `tools/sofa_debug_receiver.py` — Windows/macOS/Linux desktop receiver source (Python standard library only).
+- `tools/sofa_debug_receiver.py` and `tools/github_diagnostics.py` — desktop diagnostics receiver with local LAN discovery and optional private GitHub upload. The Windows build bundles the official GitHub CLI.
 - `index.html` — legacy browser-only player/demo. It is not the LAN room host and does not synchronize devices.
 - GitHub Actions builds the Android APK, builds the Windows diagnostics receiver and publishes the legacy web demo.
 
@@ -77,15 +78,21 @@ The TV starts `RoomHostService` as an Android foreground service. The service, n
 
 Android can still stop foreground services because of force-stop, device/vendor power management, reboot, or system policy. Automatic boot-start is not enabled. The app must be launched on the TV to start the room service.
 
+## In-app Android updates
+
+Both the TV host and Android phone controller have a **Проверить обновление** action. It checks the latest public GitHub Release version, downloads the APK through the stable URL, and opens Android's system package installer. Android still requires the user to confirm installation; on some devices it may first ask to allow Sofa Radio to install packages. Updates use the permanent release signing key and should install in place without deleting the local music or queue. The update check/download is user-initiated; room traffic remains LAN-only.
+
 ## Send diagnostics from TV or phone to your PC
 
 1. Run `SofaRadioDebugReceiver.exe` on the PC and click **Запустить приёмник**.
 2. Keep the computer and the TV/phone on the same trusted home LAN.
 3. In Sofa Radio, tap **Отправить диагностику на ПК**. The app automatically searches the LAN and shows the computer by name. Select it and confirm sending.
 4. No IP address or pairing code needs to be typed. If the computer is not found, check that the receiver is running and allow it on the private home network in the firewall.
-5. The PC saves ZIPs in `~/SofaRadioDiagnostics`. Attach the ZIP to the Sofa Radio development conversation for analysis.
+5. The PC saves ZIPs in `~/SofaRadioDiagnostics`.
 
-Discovery uses a short UDP broadcast on local port 8791; the ZIP is sent directly over the LAN to TCP port 8790. The receiver does not call an internet service. The discovered pairing token is used only for the local upload request.
+For optional private GitHub storage, click **Подключить GitHub** in the desktop receiver. It opens the official GitHub browser/device sign-in. After you approve, the receiver creates or verifies a private `sofa-radio-diagnostics` repository. Then either click **Отправить последний ZIP** for each file or explicitly enable automatic upload in the receiver. Local copies remain on the PC. The Android app does not contain a GitHub token. See [private GitHub diagnostics](docs/DIAGNOSTICS_GITHUB.md).
+
+Discovery uses a short UDP broadcast on local port 8791; the ZIP is sent directly over the LAN to TCP port 8790. The receiver does not send diagnostics to GitHub unless you explicitly upload a ZIP or enable its optional automatic-upload switch. The discovered pairing token is used only for the local upload request.
 
 ## Diagnostic privacy
 
