@@ -14,14 +14,94 @@ struct SofaRadioControllerApp: App {
     }
 }
 
+final class IOSRoomDiagnostics {
+    static let shared = IOSRoomDiagnostics()
+
+    private let queue = DispatchQueue(label: "com.sofaradio.controller.diagnostics")
+    private let directory: URL
+    private let currentLog: URL
+    private let previousLog: URL
+
+    private init() {
+        let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        directory = base.appendingPathComponent("SofaRadioDiagnostics", isDirectory: true)
+        currentLog = directory.appendingPathComponent("events.jsonl")
+        previousLog = directory.appendingPathComponent("events.previous.jsonl")
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    func log(_ event: String) {
+        queue.async {
+            do {
+                try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
+                let attributes = try? FileManager.default.attributesOfItem(atPath: self.currentLog.path)
+                let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+                if size >= 512 * 1024 {
+                    try? FileManager.default.removeItem(at: self.previousLog)
+                    if FileManager.default.fileExists(atPath: self.currentLog.path) {
+                        try FileManager.default.moveItem(at: self.currentLog, to: self.previousLog)
+                    }
+                }
+                let formatter = ISO8601DateFormatter()
+                let row: [String: String] = ["time": formatter.string(from: Date()), "event": event]
+                var data = try JSONSerialization.data(withJSONObject: row, options: [.sortedKeys])
+                data.append(0x0A)
+                if FileManager.default.fileExists(atPath: self.currentLog.path) {
+                    let handle = try FileHandle(forWritingTo: self.currentLog)
+                    try handle.seekToEnd()
+                    try handle.write(contentsOf: data)
+                    try handle.close()
+                } else {
+                    try data.write(to: self.currentLog, options: .atomic)
+                }
+            } catch {
+                // Local diagnostics must never interrupt discovery or playback controls.
+            }
+        }
+    }
+
+    func exportLog() -> URL? {
+        queue.sync {
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                var data = Data()
+                if let previous = try? Data(contentsOf: previousLog) { data.append(previous) }
+                if let current = try? Data(contentsOf: currentLog) { data.append(current) }
+                let exportURL = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("sofa-radio-ios-diagnostics.jsonl")
+                try data.write(to: exportURL, options: .atomic)
+                return exportURL
+            } catch {
+                return nil
+            }
+        }
+    }
+}
+
 struct ContentView: View {
     @StateObject private var discovery = RoomDiscovery()
+    @State private var diagnosticsURL: URL?
+    @State private var showDiagnosticsShare = false
 
     var body: some View {
         Group {
             if let roomURL = discovery.roomURL {
-                ControllerWebView(url: roomURL)
-                    .ignoresSafeArea()
+                ZStack(alignment: .topTrailing) {
+                    ControllerWebView(url: roomURL)
+                        .ignoresSafeArea()
+                    Menu {
+                        Button("Искать телевизор снова", action: discovery.restartSearch)
+                        Button("Поделиться диагностикой", action: prepareDiagnosticsShare)
+                    } label: {
+                        Image(systemName: "ellipsis.circle.fill")
+                            .font(.system(size: 25, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(12)
+                            .background(.black.opacity(0.45), in: Circle())
+                    }
+                    .padding(.top, 14)
+                    .padding(.trailing, 14)
+                }
             } else {
                 VStack(spacing: 18) {
                     Text("SOFA RADIO")
@@ -39,6 +119,10 @@ struct ContentView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(Color(red: 0.71, green: 0.95, blue: 0.43))
                     .foregroundStyle(.black)
+                    Button("Поделиться диагностикой") {
+                        prepareDiagnosticsShare()
+                    }
+                    .buttonStyle(.bordered)
                 }
                 .padding(28)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -48,6 +132,19 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
         .onAppear { discovery.start() }
         .onDisappear { discovery.stop() }
+        .sheet(isPresented: $showDiagnosticsShare) {
+            if let url = diagnosticsURL {
+                ShareLink(item: url) {
+                    Label("Поделиться файлом диагностики", systemImage: "square.and.arrow.up")
+                        .padding(20)
+                }
+            }
+        }
+    }
+
+    private func prepareDiagnosticsShare() {
+        diagnosticsURL = IOSRoomDiagnostics.shared.exportLog()
+        showDiagnosticsShare = diagnosticsURL != nil
     }
 }
 
@@ -73,6 +170,7 @@ final class RoomDiscovery: NSObject, ObservableObject, NetServiceBrowserDelegate
     func start() {
         guard !started else { return }
         started = true
+        IOSRoomDiagnostics.shared.log("ios_controller.started")
         roomURL = nil
         status = "Ищем телевизор Sofa Radio в домашней Wi-Fi сети…"
         startNetworkMonitor()
@@ -89,8 +187,10 @@ final class RoomDiscovery: NSObject, ObservableObject, NetServiceBrowserDelegate
                 if self.wifiPathSatisfied == available { return }
                 self.wifiPathSatisfied = available
                 if available {
+                    IOSRoomDiagnostics.shared.log("network.wifi_available")
                     self.restartBonjourDiscovery()
                 } else {
+                    IOSRoomDiagnostics.shared.log("network.wifi_lost")
                     self.stopBonjourDiscovery()
                     self.roomURL = nil
                     self.status = "iPhone отключился от Wi-Fi. Ожидаем домашнюю сеть…"
@@ -101,6 +201,7 @@ final class RoomDiscovery: NSObject, ObservableObject, NetServiceBrowserDelegate
     }
 
     private func startBonjourDiscovery() {
+        IOSRoomDiagnostics.shared.log("mdns.tv_search_started")
         startPhonePresence()
         browser.searchForServices(ofType: "_sofaradio._tcp.", inDomain: "local.")
     }
@@ -142,6 +243,7 @@ final class RoomDiscovery: NSObject, ObservableObject, NetServiceBrowserDelegate
             }
             listener.start(queue: .main)
         } catch {
+            IOSRoomDiagnostics.shared.log("mdns.phone_presence_start_failed")
             status = "Поиск телевизора продолжается; объявить присутствие телефона не удалось."
         }
     }
@@ -168,6 +270,7 @@ final class RoomDiscovery: NSObject, ObservableObject, NetServiceBrowserDelegate
 
     func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
         guard service.type == "_sofaradio._tcp." else { return }
+        IOSRoomDiagnostics.shared.log("mdns.tv_service_found")
         let key = service.name + "|" + service.domain
         guard !resolvedServiceNames.contains(key) else { return }
         resolvedServiceNames.insert(key)
@@ -217,14 +320,17 @@ final class RoomDiscovery: NSObject, ObservableObject, NetServiceBrowserDelegate
         components.queryItems = [URLQueryItem(name: "token", value: token)]
         guard let url = components.url else { return }
 
+        IOSRoomDiagnostics.shared.log("mdns.tv_service_resolved")
         DispatchQueue.main.async {
             guard self.roomURL == nil else { return }
             self.roomURL = url
             self.status = "Подключено к " + sender.name
+            IOSRoomDiagnostics.shared.log("ios.room_controller_opened")
         }
     }
 
     func netService(_ sender: NetService, didNotResolve errorDict: [String: NSNumber]) {
+        IOSRoomDiagnostics.shared.log("mdns.tv_resolve_failed")
         DispatchQueue.main.async {
             if self.roomURL == nil {
                 self.status = "Не удалось разрешить адрес телевизора. Продолжаем поиск…"
@@ -235,6 +341,7 @@ final class RoomDiscovery: NSObject, ObservableObject, NetServiceBrowserDelegate
     func stop() {
         guard started else { return }
         started = false
+        IOSRoomDiagnostics.shared.log("ios_controller.stopped")
         stopBonjourDiscovery()
         pathMonitor?.cancel()
         pathMonitor = nil
