@@ -70,7 +70,7 @@ The receiver uses only the Python standard library and does not call the interne
 3. Connect the TV and phone to the same trusted, non-guest home network. The phone uses Wi-Fi; the TV can use Wi-Fi or Ethernet.
 4. Open Sofa Radio on the phone. It browses for the TV automatically and opens the local controller when the room is found.
 5. The TV also browses for native phone/controller announcements and shows how many controller apps it can see.
-6. If automatic discovery is unavailable on the router, scan the TV QR code and use the browser controller.
+6. If automatic discovery is unavailable on the router, open the local room URL shown below the universal QR in the phone's browser. The QR itself is only for installing/opening the app; the local URL opens the browser controller.
 
 Discovery uses Bonjour/mDNS multicast. Guest networks, client isolation, multicast filtering, or some mesh/router settings can prevent discovery or direct connections. There is no cloud or internet relay fallback.
 
