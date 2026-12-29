@@ -62,6 +62,7 @@ public final class PhoneControllerActivity extends Activity {
     private ServerSocket presenceSocket;
     private Thread presenceThread;
     private TextView statusView;
+    private LinearLayout onboardingPanel;
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
     private final AtomicBoolean resolving = new AtomicBoolean(false);
@@ -86,69 +87,84 @@ public final class PhoneControllerActivity extends Activity {
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(26), dp(30), dp(26), dp(22));
         root.setBackgroundColor(0xff0a0f15);
+
+        onboardingPanel = new LinearLayout(this);
+        onboardingPanel.setOrientation(LinearLayout.VERTICAL);
+        onboardingPanel.setPadding(dp(22), dp(24), dp(22), dp(14));
 
         TextView title = new TextView(this);
         title.setText("SOFA RADIO");
-        title.setTextSize(28);
+        title.setTextSize(25);
         title.setTextColor(0xffb7ef67);
         title.setTypeface(null, Typeface.BOLD);
-        title.setLetterSpacing(0.08f);
-        root.addView(title);
+        title.setLetterSpacing(0.075f);
+        onboardingPanel.addView(title);
 
         TextView tagline = new TextView(this);
-        tagline.setText("ПУЛЬТ ДЛЯ ДОМАШНЕЙ МУЗЫКАЛЬНОЙ КОМНАТЫ");
-        tagline.setTextSize(11);
+        tagline.setText("МУЗЫКАЛЬНАЯ КОМНАТА В ДОМАШНЕЙ СЕТИ");
+        tagline.setTextSize(10);
         tagline.setTextColor(0xff8998a5);
         tagline.setTypeface(null, Typeface.BOLD);
-        tagline.setLetterSpacing(0.08f);
-        tagline.setPadding(0, dp(3), 0, dp(28));
-        root.addView(tagline);
+        tagline.setLetterSpacing(0.07f);
+        tagline.setPadding(0, dp(4), 0, dp(26));
+        onboardingPanel.addView(tagline);
 
         TextView section = new TextView(this);
         section.setText("Подключение к телевизору");
-        section.setTextSize(23);
+        section.setTextSize(22);
         section.setTextColor(0xffffffff);
         section.setTypeface(null, Typeface.BOLD);
-        root.addView(section);
+        onboardingPanel.addView(section);
 
         TextView explanation = new TextView(this);
         explanation.setText("Телевизор найдётся автоматически, если оба устройства подключены к одной домашней сети.");
         explanation.setTextSize(14);
         explanation.setTextColor(0xff9aa8b4);
-        explanation.setPadding(0, dp(6), 0, dp(18));
-        root.addView(explanation);
+        explanation.setLineSpacing(dp(2), 1.0f);
+        explanation.setPadding(0, dp(5), 0, dp(16));
+        onboardingPanel.addView(explanation);
 
         statusView = new TextView(this);
         statusView.setText(R.string.phone_searching);
-        statusView.setTextSize(16);
+        statusView.setTextSize(15);
         statusView.setTextColor(0xffe9f0e6);
-        statusView.setLineSpacing(dp(3), 1.0f);
-        statusView.setPadding(dp(18), dp(18), dp(18), dp(18));
+        statusView.setLineSpacing(dp(2), 1.0f);
+        statusView.setPadding(dp(16), dp(15), dp(16), dp(15));
         statusView.setBackground(phonePanelBackground());
-        root.addView(statusView, new LinearLayout.LayoutParams(
+        onboardingPanel.addView(statusView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setPadding(0, dp(14), 0, dp(20));
-        Button retry = phoneButton("Искать телевизор снова", true);
-        retry.setOnClickListener(v -> restartDiscovery());
-        Button diagnosticsButton = phoneButton("Отправить диагностику", false);
-        diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(56), 1f);
-        actionParams.setMargins(0, 0, dp(10), 0);
-        actions.addView(retry, actionParams);
-        actions.addView(diagnosticsButton, new LinearLayout.LayoutParams(0, dp(56), 1f));
-        root.addView(actions);
+        actions.setPadding(0, dp(14), 0, dp(4));
 
-        Button updateButton = phoneButton("Проверить обновление Sofa Radio", false);
+        Button retry = phoneButton("Найти телевизор", true);
+        retry.setOnClickListener(v -> restartDiscovery());
+        Button diagnosticsButton = phoneButton("Диагностика на ПК", false);
+        diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
+
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(
+                0, dp(54), 1f);
+        actionParams.setMargins(0, 0, dp(8), 0);
+        actions.addView(retry, actionParams);
+        actions.addView(diagnosticsButton, new LinearLayout.LayoutParams(
+                0, dp(54), 1f));
+        onboardingPanel.addView(actions);
+
+        TextView updateButton = new TextView(this);
+        updateButton.setText("Проверить обновление Sofa Radio");
+        updateButton.setTextSize(13);
+        updateButton.setTextColor(0xffa3a3b8);
+        updateButton.setGravity(android.view.Gravity.CENTER);
+        updateButton.setMinHeight(dp(48));
+        updateButton.setPadding(dp(8), dp(8), dp(8), dp(8));
         updateButton.setOnClickListener(v -> appUpdateHelper.checkForUpdates());
-        LinearLayout.LayoutParams updateParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(54));
-        updateParams.bottomMargin = dp(14);
-        root.addView(updateButton, updateParams);
+        onboardingPanel.addView(updateButton, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+
+        root.addView(onboardingPanel, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         webView = new WebView(this);
         webView.setVisibility(View.GONE);
@@ -169,6 +185,19 @@ public final class PhoneControllerActivity extends Activity {
 
             @Override public void onPageFinished(WebView view, String url) {
                 diagnostics.info("phone.controller_page_loaded");
+            }
+
+            @Override public void onReceivedError(WebView view, WebResourceRequest request,
+                                                  android.webkit.WebResourceError error) {
+                if (request != null && request.isForMainFrame()) {
+                    diagnostics.warn("phone.controller_page_load_failed");
+                    runOnUiThread(() -> {
+                        if (isFinishing() || onboardingPanel == null) return;
+                        onboardingPanel.setVisibility(View.VISIBLE);
+                        webView.setVisibility(View.GONE);
+                        setStatus("Не удалось открыть пульт. Проверьте связь с телевизором и попробуйте снова.");
+                    });
+                }
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
@@ -199,7 +228,6 @@ public final class PhoneControllerActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
     }
-
 
     /**
      * Accept only a fixed allow-list of UI event names from the TV-hosted page.
@@ -532,6 +560,7 @@ public final class PhoneControllerActivity extends Activity {
             currentRoomUrl = url;
             diagnostics.info(reconnect ? "phone.room_address_refreshed" : "phone.room_controller_opened");
             statusView.setText(getString(R.string.phone_connecting_to_tv, serviceName));
+            onboardingPanel.setVisibility(View.GONE);
             webView.setVisibility(View.VISIBLE);
             webView.loadUrl(url);
         });
@@ -546,6 +575,7 @@ public final class PhoneControllerActivity extends Activity {
             webView.stopLoading();
             webView.loadUrl("about:blank");
             webView.setVisibility(View.GONE);
+            onboardingPanel.setVisibility(View.VISIBLE);
             pageOpened = false;
             currentRoomUrl = "";
         }
