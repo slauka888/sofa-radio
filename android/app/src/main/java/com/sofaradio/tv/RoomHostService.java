@@ -225,8 +225,8 @@ public final class RoomHostService extends Service {
             tvService.setServiceName("Sofa-Radio-TV");
             tvService.setServiceType(TV_SERVICE_TYPE);
             tvService.setPort(PORT);
-            tvService.setAttribute("token", roomToken.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            tvService.setAttribute("protocol", "1".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            tvService.setAttribute("token", roomToken);
+            tvService.setAttribute("protocol", "1");
             registrationListener = new NsdManager.RegistrationListener() {
                 @Override public void onServiceRegistered(NsdServiceInfo info) {
                     diagnostics.info("mdns.tv_service_registered");
