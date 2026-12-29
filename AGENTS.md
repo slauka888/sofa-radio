@@ -68,24 +68,21 @@ Sofa Radio is a local-first shared-room music player. An Android TV is the room 
 
 ## Current verified state (2026-12-29)
 - Repository: public `slauka888/sofa-radio`; default branch `main`.
-- Latest stable published release remains `v0.5.0`, package `com.sofaradio.tv`, versionCode `5000`, production signer SHA-256 `9B:E6:52:00:44:BB:98:D8:C1:34:3C:6C:C2:BB:D8:86:7D:97:C7:20:63:6E:EA:56:7B:9E:FB:F1:62:51:83:31`.
-- PR #1 is a public draft and remains unmerged: `https://github.com/slauka888/sofa-radio/pull/1`. Current feature branch head: `94544c98c1c12d4db0ae572831e47ed21eda2614`. Current `main` head: `9afb5eb24aa22a49b5d481c9d08eb4c2818f8427`.
-- No test pre-release or new stable release has been published. No production signing job has been run. No source change has been merged into `main`.
-- CI run #163 (`52599394006`) on `8fb75ef` completed successfully across build/lint/unit tests, controller visuals, Android TV and phone emulator. It produced the unsigned `sofa-radio-preview-candidate` artifact (ID `18178216508`) plus debug APK and screenshots.
-- CI run #165 (`52599972195`) on `20f3da1` completed successfully across all four jobs after version-code range tests were added.
-- Latest CI run on current head `94544c9` is #167 (`52600250851`). Build/lint/unit tests, unsigned preview candidate build/upload, debug APK, and controller visual check have passed; Android TV and phone emulator screenshot jobs were still running at the last status check. Recheck run status before treating emulator checks on this exact head as complete.
-- The updater UI now offers Stable/Test channels. It fetches only published GitHub releases, validates release tag/asset URL and requires a SHA-256 digest, downloads the APK, verifies SHA-256 locally, then opens Android's package installer. It never installs silently.
-- CI builds a separate unsigned preview candidate with version name `0.6.0-preview.N`, metadata tying it to run ID/source SHA/version/versionCode/hash, plus a separate debug APK for emulator tests. The ordinary CI job has no production signing secrets.
-- Version codes are reserved as `major*1,000,000,000 + minor*1,000,000 + patch*10,000 + build`. Preview builds use build 1..9998; stable uses 9999. For example, `0.6.0-preview.N` is below stable `0.6.0` (code `6009999`). Once stable `v0.6.0` ships, update `PREVIEW_BASE_VERSION` to the next planned base version before making more previews; never keep publishing previews for an already stable base version.
-- Switching from a preview back to an older stable release is not an in-place downgrade: Android rejects a lower versionCode. The Stable channel will install the next stable release when it has a greater versionCode; until then the user can remain on the preview. Do not tell users to uninstall as a normal update path.
-- Preview signing is a separate workflow dispatched from `main`, validates a successful exact-head CI run, rejects PRs that change CI/signing workflows, verifies artifact metadata/hash/package/version and signs only the prebuilt APK. It never checks out or runs PR source in the signing job. When a PR changes workflow files (as PR #1 does), merge must happen first, then a successful CI run on `main`, then preview signer dispatch.
-- Both stable and preview signing now use GitHub Environment `sofa-radio-signing`, the variable `SOFA_SIGNING_ENVIRONMENT_READY=true`, and four `SOFA_SIGNING_*` Environment secrets. They fail closed until manual GitHub Environment setup is complete. The GitHub connector cannot configure environments or move/delete secrets.
-- Repository currently has no rulesets and `main` is not protected. The project workflow instructions are not a technical substitute for GitHub branch protection; owner must configure PR-required checks and block force-push/deletion.
-- TV emulator uses `-noaudio`: UI navigation/rendering is verified but real audio-reactive behaviour and OEM AudioEffect support still require physical TV testing. The earlier fully green TV test found/tapped the visualizer button, verified `VisualizerActivity`, and saved `tv-visualizer.png`.
-- Visualizer prototype uses `AudioEffect.Visualizer` attached to the MediaPlayer audio session, has three in-app scenes and an opt-in preset pack; it is not full projectM/MilkDrop.
-- Full phone microphone streaming/mixing, phone identity/name selection, and room-wide “Хочу петь” remain unimplemented as production features.
-- Three Voc_FT models (3x/4x/5x) are requested for a test-only Android Vocal Lab; do not claim inference integration until ONNX preprocessing, licenses, runtime compatibility, and real-device performance are verified.
-- No merge, signing, preview publication, stable release, or main-branch update is authorized without explicit owner approval.
+- Latest stable published release remains `v0.5.0`, package `com.sofaradio.tv`, versionCode `5000`, production signer SHA-256 `9B:E6:52:00:44:BB:98:D8:C1:34:3C:6C:C2:BB:D8:86:7D:97:C7:20:63:6E:EA:56:7B:9E:FB:F1:62:51:83:31`. This proves an existing production signing key was used successfully. Never generate a new key for routine updates.
+- PR #1 has been squash-merged. Merge commit and current `main` head: `d85967c7ba4eb1c78c5bc7f737db3a8272e84f13`.
+- Latest fully green PR validation was run #169 (`52601085209`) on head `2f3f0b8`: build/lint/unit tests, unsigned preview candidate, Playwright, Android TV and Android phone emulators all passed.
+- Main-branch Android CI after merge is run #170 (`52603949014`); recheck exact status before using it as the preview-sign workflow input.
+- No preview pre-release or new stable release has been published. No production signing job has been run.
+- The updater UI offers Stable/Test, validates GitHub release metadata and SHA-256 before opening Android's package installer. It is not silent.
+- CI creates separate debug and unsigned preview APKs; PR CI never uses production signing credentials.
+- Preview signer runs only from `main`, checks a successful exact-head CI run, rejects draft PRs and PRs changing CI/signing workflows, validates candidate metadata/hash/package/version, and signs only the prebuilt APK.
+- Both signing workflows reuse the original four repository-level production secrets used for v0.5.0: `SOFA_RELEASE_KEYSTORE_BASE64`, `SOFA_RELEASE_STORE_PASSWORD`, `SOFA_RELEASE_KEY_ALIAS`, `SOFA_RELEASE_KEY_PASSWORD`. The `sofa-radio-signing` Environment is a human approval gate only; no new key, duplicate values, or readiness variable is required.
+- Fork-originated PR workflows do not receive repository secrets. Keep same-repository write access restricted to trusted maintainers because those maintainers can explicitly access repository secrets in their own PR workflows.
+- Repository still needs a protected `sofa-radio-signing` Environment with required reviewer and deployment restrictions, and branch protection on `main`. The GitHub connector does not have the required administration settings access; owner must configure these in GitHub UI.
+- TV emulator uses `-noaudio`: it verifies UI navigation/rendering but not real sound-reactive visuals on a physical TV.
+- Full phone microphone streaming/mixing, phone identity/name selection, and room-wide “Хочу петь” remain unimplemented production features.
+- Voc_FT 3x/4x/5x models remain planned for a test-only Vocal Lab; do not claim inference integration before preprocessing, licences, runtime compatibility, and device performance are verified.
+- Stable release v0.5.0 is unchanged; no APK was published or distributed.
 
 ## Protected signing setup still required by the repository owner
 1. On GitHub, create the `sofa-radio-signing` Environment.
