@@ -13,15 +13,18 @@ Repository Settings → Pages → Build and deployment → Source: `GitHub Actio
 ## Current MVP
 
 - Responsive browser music player
-- Local file selection and playback\n- Local music library persisted in browser IndexedDB (files stay on this device)
+- Local file selection and playback
+- Local music library persisted in browser IndexedDB (files stay on this device)
 - Queue, shuffle, previous/next
-- Shareable room URL and room code (demo only; no live signaling)
+- Full-screen TV display mode with keyboard controls and optional screen wake lock
+- Shareable room URL and room code (demo only; no live signaling yet)
+- Media-session controls where the browser and operating system support them
 - No music is uploaded to a server
 
 ## Roadmap
 
-1. WebRTC signaling and peer-to-peer file transfer
-2. TV receiver view and shared queue
+1. Realtime room service: phone-to-TV connection, shared playback state and shared queue
+2. WebRTC peer-to-peer file transfer
 3. IndexedDB storage quotas, import/export and cache management
 4. Provider adapters, respecting each service's embed/API terms
 
