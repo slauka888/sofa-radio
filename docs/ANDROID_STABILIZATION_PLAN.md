@@ -26,6 +26,10 @@
 6. Для будущего релиза `apksigner` сверяет сертификат с публичным App Links fingerprint, а `aapt` проверяет package ID и версию приложения.
 7. Не считать unit-тесты заменой сетевым и playback-тестам на настоящих устройствах.
 
+## Desktop diagnostics auto-discovery
+
+The desktop receiver announces itself using a local UDP broadcast on port 8791. Android TV/phone discover it on attached Wi-Fi/Ethernet LAN interfaces and display the computer name; the user selects the destination and confirms sending. The ZIP is then uploaded directly to the receiver on TCP port 8790 using the locally discovered pairing token. No cloud endpoint, manual IP entry or manual PIN entry is involved. Firewall permission may be needed on the private home network.
+
 ## Этап 2. Минимальная проверка Android TV + Android phone
 
 Оба устройства должны быть в одной доверенной домашней LAN без guest isolation. Телефон подключается по Wi-Fi; телевизор может быть по Wi-Fi или Ethernet.
