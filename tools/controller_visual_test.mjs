@@ -89,6 +89,7 @@ try {
     }, previewState);
 
     await page.goto(pathToFileURL(htmlPath).href + '?token=visual-test');
+    await page.addStyleTag({ content: '.queue-sheet { transition: none !important; }' });
     await page.locator('#status-label').waitFor({ state: 'visible' });
     await page.waitForFunction(() => document.querySelector('#status').dataset.state === 'connected');
     await page.waitForFunction(() => document.querySelectorAll('.track-row').length === 8);
@@ -142,9 +143,9 @@ try {
     assert.ok(toggleBox, size.name + ' queue toggle should have a bounding box');
     const centerX = toggleBox.x + toggleBox.width / 2;
     const centerY = toggleBox.y + toggleBox.height / 2;
-    await page.mouse.move(centerX, centerY + 22);
+    await page.mouse.move(centerX, centerY + 20);
     await page.mouse.down();
-    await page.mouse.move(centerX, centerY - 28, { steps: 5 });
+    await page.mouse.move(centerX, centerY - 20, { steps: 5 });
     await page.mouse.up();
     assert.equal(await page.locator('#queue-toggle').getAttribute('aria-expanded'), 'true',
       size.name + ' swipe up should expand the queue without a duplicate click toggle');
@@ -152,9 +153,9 @@ try {
     const expandedBox = await page.locator('#queue-toggle').boundingBox();
     const expandedX = expandedBox.x + expandedBox.width / 2;
     const expandedY = expandedBox.y + expandedBox.height / 2;
-    await page.mouse.move(expandedX, expandedY - 22);
+    await page.mouse.move(expandedX, expandedY - 20);
     await page.mouse.down();
-    await page.mouse.move(expandedX, expandedY + 28, { steps: 5 });
+    await page.mouse.move(expandedX, expandedY + 20, { steps: 5 });
     await page.mouse.up();
     assert.equal(await page.locator('#queue-toggle').getAttribute('aria-expanded'), 'false',
       size.name + ' swipe down should collapse the queue');
