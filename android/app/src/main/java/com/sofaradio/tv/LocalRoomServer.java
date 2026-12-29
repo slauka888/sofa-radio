@@ -12,16 +12,19 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class LocalRoomServer extends NanoWSD {
     public interface Listener {
         JSONObject snapshot();
         void onAction(String action);
         void onUploaded(File file);
+        void onClientsChanged();
     }
 
     private static final long MAX_UPLOAD_BYTES = 100L * 1024L * 1024L;
@@ -31,6 +34,7 @@ public final class LocalRoomServer extends NanoWSD {
     private final Listener listener;
     private final DiagnosticsLog diagnostics;
     private final Set<WebSocket> clients = new CopyOnWriteArraySet<>();
+    private final Map<WebSocket, String> clientNames = new ConcurrentHashMap<>();
 
     public LocalRoomServer(Context context, int port, String roomToken, File musicDirectory, Listener listener, DiagnosticsLog diagnostics) {
         super(port);
@@ -53,14 +57,18 @@ public final class LocalRoomServer extends NanoWSD {
                     return;
                 }
                 clients.add(this);
+                clientNames.put(this, "Устройство");
                 diagnostics.info("websocket.client_connected");
+                listener.onClientsChanged();
                 sendStateTo(this);
             }
 
             @Override
             protected void onClose(WebSocketFrame.CloseCode code, String reason, boolean initiatedByRemote) {
                 clients.remove(this);
+                clientNames.remove(this);
                 diagnostics.info("websocket.client_disconnected");
+                listener.onClientsChanged();
             }
 
             @Override
@@ -69,6 +77,11 @@ public final class LocalRoomServer extends NanoWSD {
                 try {
                     JSONObject message = new JSONObject(frame.getTextPayload());
                     String action = message.optString("action", "");
+                    if ("hello".equals(action)) {
+                        clientNames.put(this, normalizeClientName(message.optString("name", "")));
+                        listener.onClientsChanged();
+                        return;
+                    }
                     if ("play".equals(action) || "pause".equals(action)
                             || "next".equals(action) || "previous".equals(action)) {
                         diagnostics.info("remote_command." + action);
@@ -86,7 +99,9 @@ public final class LocalRoomServer extends NanoWSD {
             @Override
             protected void onException(IOException exception) {
                 clients.remove(this);
+                clientNames.remove(this);
                 diagnostics.error("websocket.client_error", exception);
+                listener.onClientsChanged();
             }
         };
     }
@@ -266,5 +281,19 @@ public final class LocalRoomServer extends NanoWSD {
 
     public int getClientCount() {
         return clients.size();
+    }
+
+    public ArrayList<String> getConnectedClientNames() {
+        ArrayList<String> names = new ArrayList<>(clientNames.values());
+        java.util.Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+        return names;
+    }
+
+    private String normalizeClientName(String value) {
+        String name = value == null ? "" : value.replaceAll("[\\p{Cntrl}]", " ")
+                .replaceAll("\\s+", " ").trim();
+        if (name.isEmpty()) return "Устройство";
+        if (name.length() > 42) name = name.substring(0, 42).trim();
+        return name.isEmpty() ? "Устройство" : name;
     }
 }
