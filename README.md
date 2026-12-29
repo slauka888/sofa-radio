@@ -112,7 +112,9 @@ It does **not** contain audio, track names, room tokens, network IP addresses, o
 
 ## Universal QR and installation route
 
-The TV's single QR opens `https://slauka888.github.io/sofa-radio/connect/`. On Android the page tries the app's `sofaradio://join` intent; when no app handles it, the browser falls back to the stable GitHub Release APK URL. The browser page is served from GitHub Pages, but the room itself is never hosted there. After installation, the Android app discovers the TV over mDNS on the local Wi‑Fi network.
+The TV's single QR opens `https://slauka888.github.io/sofa-radio/connect/`. The Android manifest declares this URL as a verified App Link: when the domain association is published, Android opens the installed app directly before the browser appears. If no app is installed, the page immediately redirects to the stable GitHub Release APK URL. The app-link association requires the permanent release-key fingerprint; finish it using [the Android App Links guide](docs/ANDROID_APP_LINKS.md). Until that public `assetlinks.json` file is deployed, opening the QR with an installed app may still reach the download page.
+
+The browser page is served from GitHub Pages, but the room itself is never hosted there. After installation, the Android app discovers the TV over mDNS on the local Wi‑Fi network.
 
 The iOS controller source exists, but there is no public App Store/TestFlight build yet. iPhone users currently see an availability notice on the same QR landing page. The universal page requires internet to open; an already-installed controller can still discover the TV locally when the WAN connection is unavailable.
 
