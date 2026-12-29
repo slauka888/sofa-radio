@@ -17,9 +17,10 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import webbrowser
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 GITHUB_HOST = "github.com"
 GITHUB_API = "https://api.github.com"
@@ -123,6 +124,7 @@ class GitHubDiagnosticsSync:
         self.gh_path = gh_path or find_gh_cli()
         self.config_path = config_path or (Path.home() / ".sofa_radio_debug_github.json")
         self.opener = opener
+        self.on_auth_status: Callable[[str], None] = lambda message: None
         self.repo_full_name: str | None = None
         self.auto_upload = False
         self._load_config()
@@ -190,6 +192,88 @@ class GitHubDiagnosticsSync:
         if check and result.returncode != 0:
             detail = (result.stderr or result.stdout or "Неизвестная ошибка").strip()
             # Never include tokens in user-facing errors or status text.
+            raise GitHubSyncError(detail[-1200:])
+        return result
+
+    def _run_gh_device_login(
+        self,
+        args: list[str],
+        timeout: int = 900,
+    ) -> subprocess.CompletedProcess[str]:
+        """Run a non-interactive device flow while opening its URL in the desktop browser."""
+        command = [self._require_cli(), *args]
+        environment = os.environ.copy()
+        environment.update({"GH_PAGER": "cat", "NO_COLOR": "1"})
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            process = subprocess.Popen(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=environment,
+                creationflags=creationflags,
+            )
+        except OSError as error:
+            raise GitHubSyncError(f"Не удалось запустить GitHub CLI: {error}") from error
+
+        output: list[str] = []
+
+        def read_output() -> None:
+            if process.stdout is None:
+                return
+            for line in process.stdout:
+                output.append(line.rstrip())
+                if len(output) > 80:
+                    del output[:20]
+                match = re.search(r"https://github\\.com/login/device(?:\\?[^\\s]*)?", line)
+                if match:
+                    url = match.group(0).rstrip(".,)")
+                    self.on_auth_status(
+                        "Открываю GitHub в браузере. Одноразовый код уже скопирован; "
+                        "вставь его на странице GitHub и подтверди доступ."
+                    )
+                    try:
+                        opened = webbrowser.open_new_tab(url)
+                    except Exception:
+                        opened = False
+                    if not opened:
+                        self.on_auth_status(
+                            "Не удалось автоматически открыть браузер. Открой ссылку: " + url
+                        )
+                elif "copied to clipboard" in line.lower():
+                    self.on_auth_status(
+                        "Код входа скопирован. В браузере вставь его и подтверди доступ к GitHub CLI."
+                    )
+
+        reader = threading.Thread(
+            target=read_output, name="SofaRadioGitHubAuthOutput", daemon=True
+        )
+        reader.start()
+        try:
+            return_code = process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            process.kill()
+            process.wait(timeout=10)
+            reader.join(timeout=2)
+            raise GitHubSyncError(
+                "Время ожидания входа GitHub истекло. Нажми «Подключить GitHub» ещё раз."
+            ) from error
+        finally:
+            if process.stdout is not None:
+                try:
+                    process.stdout.close()
+                except OSError:
+                    pass
+        reader.join(timeout=2)
+        result = subprocess.CompletedProcess(
+            command, return_code, "\\n".join(output), ""
+        )
+        if return_code != 0:
+            detail = result.stdout.strip() or "Авторизация GitHub не завершилась."
             raise GitHubSyncError(detail[-1200:])
         return result
 
@@ -273,13 +357,12 @@ class GitHubDiagnosticsSync:
             ["auth", "status", "--hostname", GITHUB_HOST], check=False
         )
         if status.returncode != 0:
-            self._run_gh(
+            self._run_gh_device_login(
                 [
                     "auth", "login",
                     "--hostname", GITHUB_HOST,
                     "--git-protocol", "https",
                     "--web", "--clipboard", "--skip-ssh-key",
-                    "--scopes", "repo",
                 ],
                 timeout=900,
             )
@@ -291,7 +374,7 @@ class GitHubDiagnosticsSync:
                 raise
         # An older existing gh login may lack private-repository scope. Ask GitHub
         # to extend it in the browser instead of prompting for a personal token.
-        self._run_gh(
+        self._run_gh_device_login(
             ["auth", "refresh", "--hostname", GITHUB_HOST, "--clipboard", "--scopes", "repo"],
             timeout=900,
         )
