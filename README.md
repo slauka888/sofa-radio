@@ -90,7 +90,7 @@ Both the TV host and Android phone controller have a **Проверить обн
 4. No IP address or pairing code needs to be typed. If the computer is not found, check that the receiver is running and allow it on the private home network in the firewall.
 5. The PC saves ZIPs in `~/SofaRadioDiagnostics`.
 
-For optional private GitHub storage, click **Подключить GitHub** in the desktop receiver. It opens the official GitHub browser/device sign-in. After you approve, the receiver creates or verifies a private `sofa-radio-diagnostics` repository. Then either click **Отправить последний ZIP** for each file or explicitly enable automatic upload in the receiver. Local copies remain on the PC. The Android app does not contain a GitHub token. See [private GitHub diagnostics](docs/DIAGNOSTICS_GITHUB.md).
+For optional private GitHub storage, click **Подключить GitHub** in the desktop receiver. It opens the official GitHub browser/device sign-in. After you approve, the receiver creates or verifies a private `sofa-radio-diagnostics` repository. Then either click **Отправить последний ZIP** for each file or explicitly enable automatic upload in the receiver. The repository stores each original ZIP plus readable JSON/JSONL files and a `latest.md` index, so the connected GitHub reader can inspect them as text. Local copies remain on the PC. The Android app does not contain a GitHub token. See [private GitHub diagnostics](docs/DIAGNOSTICS_GITHUB.md).
 
 Discovery uses a short UDP broadcast on local port 8791; the ZIP is sent directly over the LAN to TCP port 8790. The receiver does not send diagnostics to GitHub unless you explicitly upload a ZIP or enable its optional automatic-upload switch. The discovered pairing token is used only for the local upload request.
 
