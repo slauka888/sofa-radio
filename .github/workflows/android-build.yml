@@ -13,6 +13,8 @@ on:
     paths:
       - 'android/**'
       - 'tools/controller_visual_test.mjs'
+      - 'tools/android_controller_preview_server.mjs'
+      - 'tools/android_phone_emulator_capture.mjs'
       - '.github/workflows/android-build.yml'
   workflow_dispatch:
 
