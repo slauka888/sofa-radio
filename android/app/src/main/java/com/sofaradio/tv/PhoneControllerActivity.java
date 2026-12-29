@@ -15,7 +15,6 @@ import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.Build;
-import android.text.InputType;
 import android.view.View;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -24,7 +23,6 @@ import android.webkit.WebView;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebViewClient;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.ProgressBar;
@@ -85,34 +83,62 @@ public final class PhoneControllerActivity extends Activity {
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(22, 26, 22, 18);
-        root.setBackgroundColor(0xff101018);
+        root.setPadding(dp(26), dp(30), dp(26), dp(22));
+        root.setBackgroundColor(0xff0a0f15);
 
         TextView title = new TextView(this);
-        title.setText(R.string.phone_title);
-        title.setTextSize(26);
-        title.setTextColor(0xffb5f36d);
+        title.setText("SOFA RADIO");
+        title.setTextSize(28);
+        title.setTextColor(0xffb7ef67);
         title.setTypeface(null, Typeface.BOLD);
+        title.setLetterSpacing(0.08f);
         root.addView(title);
+
+        TextView tagline = new TextView(this);
+        tagline.setText("ПУЛЬТ ДЛЯ ДОМАШНЕЙ МУЗЫКАЛЬНОЙ КОМНАТЫ");
+        tagline.setTextSize(11);
+        tagline.setTextColor(0xff8998a5);
+        tagline.setTypeface(null, Typeface.BOLD);
+        tagline.setLetterSpacing(0.08f);
+        tagline.setPadding(0, dp(3), 0, dp(28));
+        root.addView(tagline);
+
+        TextView section = new TextView(this);
+        section.setText("Подключение к телевизору");
+        section.setTextSize(23);
+        section.setTextColor(0xffffffff);
+        section.setTypeface(null, Typeface.BOLD);
+        root.addView(section);
+
+        TextView explanation = new TextView(this);
+        explanation.setText("Телевизор найдётся автоматически, если оба устройства подключены к одной домашней сети.");
+        explanation.setTextSize(14);
+        explanation.setTextColor(0xff9aa8b4);
+        explanation.setPadding(0, dp(6), 0, dp(18));
+        root.addView(explanation);
 
         statusView = new TextView(this);
         statusView.setText(R.string.phone_searching);
         statusView.setTextSize(16);
-        statusView.setTextColor(0xffffffff);
-        statusView.setPadding(0, 18, 0, 18);
-        root.addView(statusView);
+        statusView.setTextColor(0xffe9f0e6);
+        statusView.setLineSpacing(dp(3), 1.0f);
+        statusView.setPadding(dp(18), dp(18), dp(18), dp(18));
+        statusView.setBackground(phonePanelBackground());
+        root.addView(statusView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        Button diagnosticsButton = new Button(this);
-        diagnosticsButton.setText("Отправить диагностику на ПК");
-        diagnosticsButton.setAllCaps(false);
-        diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
-        root.addView(diagnosticsButton);
-
-        Button retry = new Button(this);
-        retry.setText("Искать телевизор снова");
-        retry.setAllCaps(false);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setPadding(0, dp(14), 0, dp(20));
+        Button retry = phoneButton("Искать телевизор снова", true);
         retry.setOnClickListener(v -> restartDiscovery());
-        root.addView(retry);
+        Button diagnosticsButton = phoneButton("Отправить диагностику", false);
+        diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(56), 1f);
+        actionParams.setMargins(0, 0, dp(10), 0);
+        actions.addView(retry, actionParams);
+        actions.addView(diagnosticsButton, new LinearLayout.LayoutParams(0, dp(56), 1f));
+        root.addView(actions);
 
         webView = new WebView(this);
         webView.setVisibility(View.GONE);
@@ -136,16 +162,14 @@ public final class PhoneControllerActivity extends Activity {
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
-                    FileChooserParams params) {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
                 fileChooserCallback = callback;
-                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                pick.addCategory(Intent.CATEGORY_OPENABLE);
-                pick.setType("audio/*");
-                pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                startActivityForResult(pick, PICK_AUDIO);
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("audio/*");
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                startActivityForResult(intent, PICK_AUDIO);
                 return true;
             }
         });
@@ -154,6 +178,54 @@ public final class PhoneControllerActivity extends Activity {
         setContentView(root);
     }
 
+    private Button phoneButton(String value, boolean primary) {
+        Button button = new Button(this);
+        button.setId(View.generateViewId());
+        button.setText(value);
+        button.setTextSize(13);
+        button.setTypeface(null, Typeface.BOLD);
+        button.setAllCaps(false);
+        button.setMinHeight(dp(54));
+        button.setPadding(dp(12), dp(8), dp(12), dp(8));
+        int[][] states = new int[][] {
+                new int[] { android.R.attr.state_focused },
+                new int[] { android.R.attr.state_pressed },
+                new int[] {}
+        };
+        int accent = 0xffb7ef67;
+        android.graphics.drawable.StateListDrawable backgrounds = new android.graphics.drawable.StateListDrawable();
+        backgrounds.addState(states[0], phoneButtonBackground(accent, 0xffffffff));
+        backgrounds.addState(states[1], phoneButtonBackground(0xff7dae49, accent));
+        backgrounds.addState(states[2], phoneButtonBackground(primary ? accent : 0xff1f2a34,
+                primary ? accent : 0xff394854));
+        button.setBackground(backgrounds);
+        button.setTextColor(new android.content.res.ColorStateList(states, new int[] {
+                0xff0c1217, 0xffffffff, primary ? 0xff0c1217 : 0xffffffff
+        }));
+        return button;
+    }
+
+    private android.graphics.drawable.GradientDrawable phoneButtonBackground(int fill, int stroke) {
+        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
+        background.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        background.setCornerRadius(dp(14));
+        background.setColor(fill);
+        background.setStroke(dp(1), stroke);
+        return background;
+    }
+
+    private android.graphics.drawable.GradientDrawable phonePanelBackground() {
+        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
+        background.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        background.setCornerRadius(dp(18));
+        background.setColor(0xff141c24);
+        background.setStroke(dp(1), 0xff2a3742);
+        return background;
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
     @Override
     protected void onStart() {
         super.onStart();
