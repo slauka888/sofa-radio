@@ -216,7 +216,7 @@ public final class RoomHostService extends Service {
                 }
             }, diagnostics);
             server.start(5000, false);
-            status = "Комната работает в локальной сети";
+            status = "Локальный сервер запущен; ожидаем домашнюю сеть";
             diagnostics.info("room.local_server_started");
         } catch (Exception error) {
             server = null;
@@ -311,7 +311,9 @@ public final class RoomHostService extends Service {
             }
             nsdManager = (NsdManager) getSystemService(NSD_SERVICE);
             if (nsdManager == null) {
+                status = "Локальный сервер работает; обнаружение устройств недоступно";
                 diagnostics.warn("mdns.manager_unavailable");
+                notifyObserver();
                 return;
             }
 
