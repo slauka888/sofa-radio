@@ -611,6 +611,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         playbackStateView.setText(playbackLabel);
 
         ArrayList<String> titles = service.getQueueTitles();
+        ArrayList<String> formats = service.getQueueFormats();
         int currentIndex = service.getCurrentIndex();
         View focused = getCurrentFocus();
         int focusedIndex = focused != null && focused.getTag() instanceof Integer
@@ -628,8 +629,9 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         for (int i = 0; i < titles.size(); i++) {
             final int index = i;
             boolean current = i == currentIndex;
+            String format = i < formats.size() ? formats.get(i) : "AUDIO";
             String label = (current ? "▶  " : String.format(Locale.ROOT, "%02d  ", i + 1))
-                    + titles.get(i);
+                    + titles.get(i) + "   ·   " + format;
             Button track = button(label, false);
             track.setTag(index);
             track.setActivated(current);
