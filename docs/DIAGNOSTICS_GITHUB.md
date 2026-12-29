@@ -18,7 +18,7 @@ GitHub CLI manages the sign-in session and uses the operating system credential 
 - With auto-upload disabled (the default), select **Отправить последний ZIP** and confirm the upload.
 - Auto-upload is optional. The user must explicitly enable **Автоматически отправлять каждый новый ZIP после получения** in the desktop receiver. Turning it off stops future GitHub uploads.
 - The destination is checked through the GitHub API on every upload. If it is not confirmed private, upload is refused.
-- Files are committed under `diagnostics/` in the private repository. GitHub API uploads are limited to 15 MiB per ZIP; the local copy is retained if a file is too large or an upload fails.
+- Files are committed under `diagnostics/<timestamp>/` as readable `diagnostics.json` and `.jsonl` logs, plus the original ZIP under `archives/`. The root `latest.md` points to the newest report and is updated last. This lets the connected GitHub reader inspect the diagnostic text without downloading a binary ZIP. GitHub API uploads are limited to 15 MiB per ZIP; the local copy is retained if a file is too large or an upload fails.
 - The desktop app never deletes local diagnostics after a successful GitHub upload.
 
 ## What is sent
