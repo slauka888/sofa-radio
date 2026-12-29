@@ -21,6 +21,8 @@ The intended runtime is a device on the home Wi-Fi network acting as the room ho
   - Bonjour discovery of the TV service
   - advertises the phone controller service so the TV can see the phone
   - opens the TV-hosted controller directly in a local WKWebView
+  - re-runs Bonjour discovery when Wi-Fi is lost or restored
+  - keeps a small local JSONL discovery log that can be shared from the app menu
   - local-network privacy descriptions and Bonjour service declarations are included
 - `tools/sofa_debug_receiver.py` — Windows/macOS/Linux desktop receiver source (Python standard library only).
 - `index.html` — legacy browser-only player/demo. It is not the LAN room host and does not synchronize devices.
@@ -97,9 +99,9 @@ It does **not** contain audio, track names, room tokens, network IP addresses, o
 
 ## Current implementation status and limitations
 
-- Android foreground-service and mDNS code has been added, but real Android TV/phone lifecycle and network behavior have not yet been device-tested.
-- The Android phone controller is native for discovery and uses the TV-hosted web UI for playback controls and uploads.
-- The iOS SwiftUI/Bonjour controller project has been added, but it has not yet been built with Xcode or tested on an iPhone/iPad.
+- Android foreground-service, Wi-Fi recovery and mDNS code has been added; real Android TV/phone lifecycle and network behavior have not yet been device-tested.
+- The Android phone controller is native for discovery, reconnect and diagnostic export, and uses the TV-hosted web UI for playback controls and uploads.
+- The iOS SwiftUI/Bonjour controller project has been added with Wi-Fi recovery and a shareable local discovery log. Its simulator build is handled by GitHub Actions; it has not been tested on an iPhone/iPad.
 - The browser controller and native apps require the TV and phone to be reachable on the same LAN.
 - Audio codec support depends on the Android TV device.
 - Local HTTP/WebSocket is used inside the home LAN. This is a trusted-network prototype, not a public-network service.
