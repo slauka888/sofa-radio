@@ -268,11 +268,13 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         LinearLayout transport = new LinearLayout(this);
         transport.setOrientation(LinearLayout.HORIZONTAL);
-        Button previous = button("⏮  Предыдущий", false);
+        Button previous = button("⏮  Назад", false);
+        previous.setContentDescription("Предыдущий трек");
         previous.setOnClickListener(v -> { if (roomService != null) roomService.previousTrack(); });
         Button play = button("▶  Играть / Пауза", true);
         play.setOnClickListener(v -> { if (roomService != null) roomService.togglePlayback(); });
-        Button next = button("Следующий  ⏭", false);
+        Button next = button("Далее  ⏭", false);
+        next.setContentDescription("Следующий трек");
         next.setOnClickListener(v -> { if (roomService != null) roomService.nextTrack(); });
         LinearLayout.LayoutParams transportParams = new LinearLayout.LayoutParams(0, dp(58), 1f);
         transportParams.setMargins(0, 0, dp(10), 0);
@@ -287,11 +289,14 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         LinearLayout actionRow = new LinearLayout(this);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
         actionRow.setPadding(0, dp(12), 0, dp(4));
-        Button add = button("＋  Добавить музыку", true);
+        Button add = button("＋  Музыка", true);
+        add.setContentDescription("Добавить музыку");
         add.setOnClickListener(v -> openAudioPicker());
-        Button diagnosticsButton = button("Диагностика на ПК", false);
+        Button diagnosticsButton = button("Диагностика", false);
+        diagnosticsButton.setContentDescription("Диагностика на ПК");
         diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
-        Button updateButton = button("Проверить обновление", false);
+        Button updateButton = button("Обновление", false);
+        updateButton.setContentDescription("Проверить обновление Sofa Radio");
         updateButton.setOnClickListener(v -> appUpdateHelper.checkForUpdates());
         LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(58), 1f);
         actionParams.setMargins(0, 0, dp(8), 0);
@@ -309,7 +314,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         next.setNextFocusDownId(updateButton.getId());
         updateButton.setNextFocusUpId(next.getId());
 
-        TextView privacy = text("Комната работает на телевизоре. Музыка и управление передаются только внутри домашней сети — без облачного сервера.",
+        TextView privacy = text("Только домашняя сеть  ·  без облачного сервера",
                 12, Color.rgb(119, 132, 145));
         privacy.setPadding(dp(2), dp(10), dp(2), 0);
         playerColumn.addView(privacy);
