@@ -39,6 +39,8 @@ This is a future manual test plan. No real-device checks are implied by this doc
 - [ ] Press Home on the TV remote.
 - [ ] Confirm audio pauses.
 - [ ] Confirm the phone still shows the room and can change queue/control state.
+- [ ] While the TV app is in the background and another TV app is foregrounded, press Next, Previous, Play/Pause from the phone and record whether the LAN service remains reachable. Current app behavior intentionally pauses playback when TV Activity backgrounds; verify the phone can still issue room commands.
+- [ ] Separately background the phone controller or lock the phone for 1, 5 and 15 minutes. Restore it and verify WebSocket state, queue and transport controls recover without manual rediscovery. Note that phone NSD/Wi-Fi discovery is stopped in `onStop()`.
 - [ ] Reopen Sofa Radio TV and confirm queue, current track and connected-client count are still visible.
 - [ ] Expected TV log: `playback.paused_when_tv_app_backgrounded`; there should be no `room_service.stopping` or server-stop event during a normal Home transition.
 
@@ -65,6 +67,9 @@ This is a future manual test plan. No real-device checks are implied by this doc
 - [ ] Add one small audio file from a phone.
 - [ ] Confirm it appears in the TV queue and on all connected controllers.
 - [ ] Start, pause, skip forward and skip backward from the phone.
+- [ ] Tap Play/Pause repeatedly while a track is preparing and while it is already playing; confirm each tap is resolved against the TV's current state (the phone sends `toggle`, not a client-side guessed `play` or `pause`).
+- [ ] Compare Play/Pause responsiveness with Next/Previous; note delays, duplicate commands, or state changes that do not match the TV.
+- [ ] Connect two phones. Confirm both see the same current track and queue, and a command from either phone updates both.
 - [ ] Pause a playing track, wait briefly, then press Play; playback resumes from the paused position rather than restarting the file.
 - [ ] Send Home while a track is still preparing; it must not start later while the TV app remains in the background.
 - [ ] Let a track finish; the next item starts only while playback remains requested. Pause around the transition and confirm no unexpected auto-start.
@@ -73,13 +78,22 @@ This is a future manual test plan. No real-device checks are implied by this doc
 
 ## 8. Diagnostics
 
-- [ ] Run the desktop debug receiver.
-- [ ] Pair the TV with its local IP and PIN.
-- [ ] Send a ZIP using the TV's one-click diagnostics button.
-- [ ] Attach the ZIP to the development conversation for review.
+- [ ] Run the desktop debug receiver on the same trusted home LAN.
+- [ ] Press the diagnostics button on TV or phone; allow local discovery to find the PC by name.
+- [ ] Confirm the destination and explicitly approve sending the ZIP.
+- [ ] If optional GitHub upload is enabled in the desktop receiver, verify it targets the private `slauka888/sofa-radio-diagnostics` repository.
+- [ ] Confirm the local copy is retained on the PC and the GitHub repository contains only the diagnostic ZIP plus readable JSON/JSONL and index files.
 - [ ] Confirm the ZIP does not contain audio, track names, room tokens or local IP addresses.
 
-## 9. Network edge cases
+## 9. Phone controller UX and shared queue
+
+- [ ] Confirm only one connection state is visually prominent; discovery events do not make a stable WebSocket connection look offline.
+- [ ] Record every visible reconnect and compare it to `websocket.client_disconnected`, `websocket.client_error`, `phone.wifi_*` and `mdns.tv_*` diagnostics.
+- [ ] Confirm the current TV track is clearly marked in the shared queue.
+- [ ] Confirm the existing queue is read-only in this build; do not expect tap-to-play, delete or reorder until implemented.
+- [ ] Check the screen on a narrow phone width; current UI feedback says the player is oversized and the queue cannot be collapsed. A future layout should keep transport controls compact and let the queue expand/collapse as a bottom sheet.
+
+## 10. Network edge cases
 
 - [ ] Repeat TV-host discovery with the TV connected by Ethernet and the phone connected by Wi-Fi to the same LAN.
 - [ ] Later, separately verify Wi-Fi loss and recovery.
