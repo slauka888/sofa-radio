@@ -122,9 +122,9 @@ The browser page is served from GitHub Pages, but the room itself is never hoste
 
 The iOS controller source exists, but there is no public App Store/TestFlight build yet. iPhone users currently see an availability notice on the same QR landing page. The universal page requires internet to open; an already-installed controller can still discover the TV locally when the WAN connection is unavailable.
 
-## Android stabilization
+## Android stabilization and interface design
 
-See the [Android stabilization plan](docs/ANDROID_STABILIZATION_PLAN.md) for the ordered verification work before starting iOS device testing.
+See the [Android stabilization plan](docs/ANDROID_STABILIZATION_PLAN.md) for the ordered verification work before starting iOS device testing. Follow the shared [Sofa Radio UX/UI guidelines](docs/UX_UI_GUIDELINES.md) for new screens and interface changes.
 
 ## Current implementation status and limitations
 
