@@ -74,12 +74,15 @@ This is a future manual test plan. No real-device checks are implied by this doc
 - [ ] Send Home while a track is still preparing; it must not start later while the TV app remains in the background.
 - [ ] Let a track finish; the next item starts only while playback remains requested. Pause around the transition and confirm no unexpected auto-start.
 - [ ] Confirm the TV log contains the matching `remote_command.*`, `audio.uploaded`, `queue.track_added` and `playback.track_prepared` events.
+- [ ] Leave the phone controller connected and idle for at least 10 minutes. Confirm the WebSocket remains connected without periodic reconnects; server diagnostics should show `websocket.heartbeat_started` and no repeating 5-second `SocketTimeoutException` events.
+- [ ] Confirm server state broadcasts do not generate `NetworkOnMainThreadException`; the new implementation must write WebSocket frames only from its socket I/O executor.
 - [ ] Confirm the audio file remains on the TV and plays with Wi-Fi internet access disabled, as long as the local Wi-Fi LAN remains active.
 
 ## 8. Diagnostics
 
 - [ ] Run the desktop debug receiver on the same trusted home LAN.
 - [ ] Press the diagnostics button on TV or phone; allow local discovery to find the PC by name.
+- [ ] With phone Wi-Fi connected (and mobile data optionally enabled), confirm the ZIP upload uses the same Wi-Fi `Network` that discovered the PC and successfully reaches the receiver.
 - [ ] Confirm the destination and explicitly approve sending the ZIP.
 - [ ] If optional GitHub upload is enabled in the desktop receiver, verify it targets the private `slauka888/sofa-radio-diagnostics` repository.
 - [ ] Confirm the local copy is retained on the PC and the GitHub repository contains only the diagnostic ZIP plus readable JSON/JSONL and index files.
