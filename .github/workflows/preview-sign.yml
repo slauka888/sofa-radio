@@ -187,9 +187,6 @@ jobs:
             echo "::error::The preview candidate must be unsigned before the protected signing stage."
             exit 1
           fi
-            echo "::error::The sofa-radio-signing Environment is not marked ready. Configure required reviewers, deployment restrictions, Environment secrets and the readiness variable first."
-            exit 1
-          fi
           if [ -z "$SOFA_RELEASE_KEYSTORE_BASE64" ] || [ -z "$SOFA_RELEASE_STORE_PASSWORD" ] || [ -z "$SOFA_RELEASE_KEY_ALIAS" ] || [ -z "$SOFA_RELEASE_KEY_PASSWORD" ]; then
             echo "::error::Existing production signing secrets from the v0.5.0 setup are missing."
             exit 1
