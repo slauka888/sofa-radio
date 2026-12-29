@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101018">
+<title>Sofa Radio — пульт</title>
+<style>
+:root{color-scheme:dark;--bg:#101018;--panel:#1b1b29;--line:#303044;--muted:#a3a3b8;--accent:#b5f36d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0,#34305a 0,transparent 42%),var(--bg);color:#f7f5ff;font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+main{max-width:620px;margin:auto;padding:22px 16px 40px}.brand{font-weight:900;letter-spacing:1.5px;font-size:21px}.brand span{color:var(--accent)}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:28px}.status{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:6px 10px}.status.online{color:var(--accent);border-color:#52663b}
+h1{font-size:34px;line-height:1.05;margin:12px 0}.muted{color:var(--muted)}.card{background:#1b1b29dd;border:1px solid var(--line);border-radius:22px;padding:18px;margin:14px 0}
+.now{font-size:20px;font-weight:800;overflow-wrap:anywhere}.controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:18px}
+button{border:0;border-radius:14px;padding:14px 10px;font:inherit;font-weight:800;background:var(--accent);color:#141414;min-height:50px}button.secondary{background:#303044;color:#fff}
+.track{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}.track:last-child{border:0}.track .name{flex:1;overflow-wrap:anywhere}.track.active .name{color:var(--accent)}
+input[type=file]{width:100%;margin-top:10px;color:var(--muted)}.hint{font-size:12px;color:var(--muted);margin-top:12px}
+#message{min-height:22px;color:var(--muted);font-size:13px;margin-top:10px}
+@media(min-width:560px){main{padding-top:36px}.card{padding:22px}h1{font-size:42px}}
+</style>
+</head>
+<body><main>
+<header><div class="brand">SOFA <span>RADIO</span></div><div id="status" class="status">Подключаемся…</div></header>
+<div class="muted">ЛОКАЛЬНАЯ КОМНАТА · ТОЛЬКО WI-FI</div><h1>Пульт вечеринки</h1>
+<section class="card">
+  <div class="muted">СЕЙЧАС ИГРАЕТ</div><div id="current" class="now">Подключаемся к телевизору…</div>
+  <div id="playback" class="muted">Ожидаем состояние комнаты</div>
+  <div class="controls">
+    <button class="secondary" data-action="previous">⏮ Назад</button>
+    <button data-action="toggle">▶ / Пауза</button>
+    <button class="secondary" data-action="next">Далее ⏭</button>
+  </div>
+</section>
+<section class="card">
+  <h2>Общая очередь</h2><div id="queue" class="muted">Пока пусто</div>
+</section>
+<section class="card">
+  <h2>Добавить музыку</h2>
+  <div class="muted">Файл отправится прямо на телевизор по домашней сети. В интернет он не загружается.</div>
+  <input id="files" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.opus" multiple>
+  <div id="message"></div>
+  <div class="hint">Не закрывайте страницу во время передачи файлов. Для первой версии размер одного файла ограничен 100 МБ.</div>
+</section>
+</main>
+<script>
+(function(){
+  const params=new URLSearchParams(location.search);
+  const token=params.get('token')||'';
+  const status=document.getElementById('status');
+  const current=document.getElementById('current');
+  const playback=document.getElementById('playback');
+  const queue=document.getElementById('queue');
+  const message=document.getElementById('message');
+  const files=document.getElementById('files');
+  let socket=null,retry=null,lastState=null;
+
+  function setOnline(online){
+    status.textContent=online?'● ТВ подключён':'Нет связи с ТВ';
+    status.className=online?'status online':'status';
+  }
+  function send(action){
+    if(!socket||socket.readyState!==WebSocket.OPEN){message.textContent='Телевизор сейчас недоступен.';return}
+    socket.send(JSON.stringify({action:action}));
+  }
+  function draw(state){
+    lastState=state||{};
+    current.textContent=lastState.currentTrack||'Выберите музыку на телевизоре или добавьте её здесь';
+    playback.textContent=lastState.playing?'Играет':'Пауза';
+    queue.textContent='';
+    const items=Array.isArray(lastState.queue)?lastState.queue:[];
+    if(!items.length){queue.textContent='Пока пусто';return}
+    items.forEach(function(item,index){
+      const row=document.createElement('div');row.className='track'+(index===lastState.currentIndex?' active':'');
+      const number=document.createElement('span');number.className='muted';number.textContent=String(index+1).padStart(2,'0');
+      const name=document.createElement('span');name.className='name';name.textContent=item.title||'Без названия';
+      row.append(number,name);queue.append(row);
+    });
+  }
+  function connect(){
+    if(!token){status.textContent='Нет кода комнаты';return}
+    const scheme=location.protocol==='https:'?'wss://':'ws://';
+    socket=new WebSocket(scheme+location.host+'/ws?token='+encodeURIComponent(token));
+    socket.onopen=function(){setOnline(true);message.textContent='Подключено напрямую к телевизору.'};
+    socket.onmessage=function(event){
+      try{const payload=JSON.parse(event.data);if(payload.type==='state')draw(payload.state)}
+      catch(e){message.textContent='Получено некорректное состояние комнаты.'}
+    };
+    socket.onclose=function(){setOnline(false);if(retry)clearTimeout(retry);retry=setTimeout(connect,1800)};
+    socket.onerror=function(){setOnline(false)};
+  }
+  document.querySelectorAll('[data-action]').forEach(function(button){
+    button.addEventListener('click',function(){
+      const action=button.getAttribute('data-action');
+      if(action==='toggle')send(lastState&&lastState.playing?'pause':'play');else send(action);
+    });
+  });
+  files.addEventListener('change',async function(){
+    const chosen=Array.from(files.files||[]);
+    for(const file of chosen){
+      if(file.size>100*1024*1024){message.textContent=file.name+': больше 100 МБ, пропускаю.';continue}
+      const data=new FormData();data.append('file',file,file.name);
+      message.textContent='Отправляю: '+file.name;
+      try{
+        const response=await fetch('/api/upload?token='+encodeURIComponent(token),{method:'POST',headers:{'X-File-Name':encodeURIComponent(file.name)},body:data});
+        const result=await response.json();
+        if(!response.ok||!result.ok)throw new Error(result.error||'Ошибка загрузки');
+        message.textContent='Добавлено на телевизор: '+file.name;
+      }catch(error){message.textContent='Не удалось отправить '+file.name+': '+error.message;break}
+    }
+    files.value='';
+  });
+  connect();
+})();
+</script>
+</body></html>
