@@ -494,6 +494,29 @@ public final class PhoneControllerActivity extends Activity {
                 .setPositiveButton("Отправить", (dialog, which) -> sendDiagnosticsToPc(receiver))
                 .show();
     }
+    private JSONObject buildPhoneDiagnosticsSummary() {
+        JSONObject summary = new JSONObject();
+        try {
+            String version = "unknown";
+            try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+            catch (Exception ignored) { }
+            summary.put("app", "Sofa Radio Android Controller");
+            summary.put("app_version", version);
+            summary.put("android_release", Build.VERSION.RELEASE);
+            summary.put("sdk_int", Build.VERSION.SDK_INT);
+            summary.put("device_model", Build.MANUFACTURER + " " + Build.MODEL);
+            summary.put("device_role", "phone_controller");
+            summary.put("discovery_running", discoveryListener != null);
+            summary.put("phone_service_advertised", registrationListener != null);
+            summary.put("room_found", pageOpened);
+            summary.put("analytics_enabled", false);
+            summary.put("cloud_fallback_enabled", false);
+            summary.put("contains_audio_files", false);
+            summary.put("contains_track_names", false);
+            summary.put("contains_room_token", false);
+        } catch (JSONException ignored) { }
+        return summary;
+    }
     private void sendDiagnosticsToPc(DiagnosticsReceiverDiscovery.Receiver receiver) {
         if (statusView != null) statusView.setText(R.string.diagnostics_preparing);
         JSONObject summary = buildPhoneDiagnosticsSummary();
