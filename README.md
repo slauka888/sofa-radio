@@ -13,18 +13,31 @@ The intended runtime is a device on the home Wi-Fi network acting as the room ho
   - local playback queue stored on the TV
   - play, pause, previous and next commands from connected phones
   - direct audio-file upload from the phone browser to the TV over the LAN
-  - no analytics, telemetry, remote API or CDN calls in the TV controller
-- `index.html` — legacy browser-only player/demo. It is not yet the LAN room host and does not synchronize devices.
-- `.github/workflows/android-build.yml` — builds a debug APK and uploads it as a GitHub Actions artifact.
-- `.github/workflows/pages.yml` — publishes the browser demo to GitHub Pages.
+  - persistent local event/error log with size rotation
+  - diagnostic ZIP export and direct local-Wi-Fi transfer to the desktop receiver
+- `tools/sofa_debug_receiver.py` — Windows/macOS/Linux desktop receiver source (Python standard library only).
+- `index.html` — legacy browser-only player/demo. It is not the LAN room host and does not synchronize devices.
+- GitHub Actions workflows build the Android TV APK, build the Windows diagnostics receiver, and publish the legacy web demo.
 
-## Build the Android TV debug APK
+## Build artifacts
 
-The Android project is in `android/`. CI builds it with JDK 17, Android SDK 35 and Gradle 8.9.
+### Android TV debug APK
 
-After a successful **Build Sofa Radio Android TV** workflow run, download the `sofa-radio-tv-debug` artifact from the run's **Artifacts** section. It contains `app-debug.apk`.
+Open the **Build Sofa Radio Android TV** workflow in GitHub Actions. Download the `sofa-radio-tv-debug` artifact from a successful run. It contains `app-debug.apk`.
 
-## First LAN test
+### Windows diagnostics receiver
+
+Open the **Build Sofa Radio Debug Receiver** workflow. Download the `sofa-radio-debug-receiver-windows` artifact from a successful run. Run `SofaRadioDebugReceiver.exe` on your Windows PC.
+
+If you prefer running from source, install Python 3 and run:
+
+```bash
+python tools/sofa_debug_receiver.py
+```
+
+The receiver uses only the Python standard library and does not call the internet.
+
+## First local-network test
 
 1. Install the debug APK on an Android TV device.
 2. Connect the TV and a phone to the same non-guest Wi-Fi network.
@@ -32,7 +45,24 @@ After a successful **Build Sofa Radio Android TV** workflow run, download the `s
 4. Scan the QR code with the phone camera. The page opens from the TV's private LAN address.
 5. Add an audio file from the phone and test playback controls.
 
-The TV host is currently an early foreground-activity prototype. Closing the app or allowing Android TV to stop its process ends the room. Background-service persistence, richer reconnect handling, device discovery from a native phone app, iOS support, permissions/security review, and real-device testing remain to be completed.
+## Send diagnostics from TV to your PC
+
+1. Run `SofaRadioDebugReceiver.exe` on the PC.
+2. Click **Запустить приёмник**. Note the private LAN IPv4 address and the pairing code shown in the window.
+3. On the TV, open **Отправить диагностику на ПК**. Enter that IPv4 address and pairing code once.
+4. After pairing, the TV button sends the diagnostic ZIP with one click. Long-press the button to change the paired PC.
+5. The PC saves ZIPs in `~/SofaRadioDiagnostics`. Attach the ZIP to the Sofa Radio development conversation for analysis.
+
+The desktop receiver listens on TCP port 8790 and accepts only private/local IP clients with the pairing code. Windows Firewall may ask for permission: allow it on **Private networks only**, not Public networks.
+
+## Diagnostic privacy
+
+The ZIP contains:
+- app, Android version and device model
+- room status, connected client count, queue count and playback state
+- local structured event/error logs and stack traces
+
+It does **not** contain audio, track names, room tokens, network IP addresses, or the saved music queue. Logs stay on the TV until the user explicitly presses the diagnostics-send button. The desktop receiver saves the ZIP locally; it does not upload it anywhere.
 
 ## Network and privacy rules
 
@@ -42,13 +72,14 @@ The TV host is currently an early foreground-activity prototype. Closing the app
 - Audio is stored in the TV app's private storage.
 - The phone-to-TV upload currently has a 100 MiB per-file limit.
 - Router client isolation can prevent devices on the same Wi-Fi SSID from communicating.
-- Android's `INTERNET` manifest permission is required to open a local TCP listener. It does not mean the app sends data to the public internet.
+- Android's `INTERNET` manifest permission is used to open the local TCP listener and send the user-requested diagnostics ZIP to a private LAN receiver. The app does not send usage analytics or room traffic to a public server.
 
 ## Known limitations
 
 - The initial host is Android TV only.
 - Phone control currently runs in the phone's browser using a page served directly by the TV.
 - Native Android/iOS controller apps and native mDNS discovery on phones are not implemented yet.
+- The TV host is an early foreground-activity prototype; closing the app or stopping its process ends the room. A robust background media service and boot/restart recovery remain to be done.
 - The current WebSocket protocol handles basic playback controls and state updates; it is not yet load-tested.
 - Audio codec support depends on the Android TV device.
 - Local HTTP is used inside the home LAN. This is a trusted-network prototype, not yet a hardened public-network service.
