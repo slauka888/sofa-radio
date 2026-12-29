@@ -1,0 +1,648 @@
+package com.sofaradio.tv;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.content.pm.PackageManager;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.media.audiofx.Visualizer;
+import android.os.Bundle;
+import android.os.IBinder;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public final class VisualizerActivity extends Activity implements RoomHostService.Observer {
+    private static final int REQUEST_AUDIO_CAPTURE = 702;
+
+    private RoomHostService roomService;
+    private boolean serviceBound;
+    private Visualizer visualizer;
+    private int attachedSessionId = -1;
+    private boolean permissionRequested;
+    private VisualizerCanvas visualizerCanvas;
+    private TextView trackLabel;
+    private TextView statusLabel;
+    private Button sceneButton;
+    private Button downloadButton;
+    private ProgressBar downloadProgress;
+    private ExecutorService downloadExecutor;
+
+    private final ServiceConnection serviceConnection = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+            RoomHostService.LocalBinder local = (RoomHostService.LocalBinder) binder;
+            roomService = local.getService();
+            roomService.attachObserver(VisualizerActivity.this);
+            renderRoomState(roomService);
+        }
+
+        @Override public void onServiceDisconnected(ComponentName name) {
+            if (roomService != null) roomService.detachObserver(VisualizerActivity.this);
+            roomService = null;
+            releaseVisualizer();
+            setStatus("Соединение с музыкальной комнатой потеряно");
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        enterImmersiveMode();
+        downloadExecutor = Executors.newSingleThreadExecutor();
+        buildScreen();
+        visualizerCanvas.addDownloadedPresets(VisualizerPresetStore.readDownloaded(this));
+        requestAudioPermissionWhenNeeded();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        Intent service = new Intent(this, RoomHostService.class);
+        serviceBound = bindService(service, serviceConnection, BIND_AUTO_CREATE);
+    }
+
+    @Override
+    protected void onStop() {
+        if (roomService != null) roomService.detachObserver(this);
+        releaseVisualizer();
+        if (serviceBound) {
+            try { unbindService(serviceConnection); } catch (IllegalArgumentException ignored) { }
+            serviceBound = false;
+        }
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        releaseVisualizer();
+        if (downloadExecutor != null) downloadExecutor.shutdownNow();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (roomService != null) roomService.pauseForBackground();
+    }
+
+    @Override
+    public void onBackPressed() {
+        finish();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) enterImmersiveMode();
+    }
+
+    private void enterImmersiveMode() {
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    private void buildScreen() {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.rgb(7, 9, 20));
+
+        visualizerCanvas = new VisualizerCanvas(this);
+        root.addView(visualizerCanvas, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(34), dp(24), dp(34), dp(8));
+        header.setBackgroundColor(Color.argb(100, 7, 9, 20));
+        TextView brand = label("SOFA RADIO   /   VISUALIZER", 13, Color.rgb(183, 239, 103));
+        brand.setLetterSpacing(0.16f);
+        brand.setTypeface(null, android.graphics.Typeface.BOLD);
+        header.addView(brand);
+        trackLabel = label("Ждём музыку…", 22, Color.WHITE);
+        trackLabel.setTypeface(null, android.graphics.Typeface.BOLD);
+        trackLabel.setPadding(0, dp(6), 0, 0);
+        header.addView(trackLabel);
+        FrameLayout.LayoutParams headerParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP);
+        root.addView(header, headerParams);
+
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.VERTICAL);
+        footer.setPadding(dp(26), dp(10), dp(26), dp(22));
+        footer.setBackgroundColor(Color.argb(150, 7, 9, 20));
+
+        statusLabel = label("Визуализация ждёт аудиосессию плеера", 13, Color.rgb(205, 211, 232));
+        statusLabel.setGravity(Gravity.CENTER);
+        statusLabel.setPadding(0, 0, 0, dp(8));
+        footer.addView(statusLabel, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        downloadProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        downloadProgress.setMax(100);
+        downloadProgress.setProgress(0);
+        downloadProgress.setVisibility(View.GONE);
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(4));
+        progressParams.setMargins(dp(80), 0, dp(80), dp(8));
+        footer.addView(downloadProgress, progressParams);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        sceneButton = actionButton("Следующая сцена");
+        sceneButton.setOnClickListener(v -> {
+            visualizerCanvas.nextScene();
+            updateSceneButton();
+        });
+        downloadButton = actionButton("Скачать набор сцен");
+        downloadButton.setOnClickListener(v -> downloadExtraScenes());
+        Button closeButton = actionButton("Закрыть");
+        closeButton.setOnClickListener(v -> finish());
+
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(
+                dp(250), dp(56));
+        actionParams.setMargins(dp(8), 0, dp(8), 0);
+        actions.addView(sceneButton, actionParams);
+        actions.addView(downloadButton, actionParams);
+        actions.addView(closeButton, new LinearLayout.LayoutParams(dp(180), dp(56)));
+        footer.addView(actions);
+        FrameLayout.LayoutParams footerParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM);
+        root.addView(footer, footerParams);
+
+        setContentView(root);
+        updateSceneButton();
+    }
+
+    private TextView label(String value, int size, int color) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextColor(color);
+        view.setTextSize(size);
+        return view;
+    }
+
+    private Button actionButton(String value) {
+        Button button = new Button(this);
+        button.setText(value);
+        button.setTextSize(14);
+        button.setAllCaps(false);
+        button.setTypeface(null, android.graphics.Typeface.BOLD);
+        button.setTextColor(Color.WHITE);
+        button.setFocusable(true);
+        button.setMinHeight(dp(52));
+        button.setBackgroundColor(Color.rgb(38, 42, 62));
+        button.setOnFocusChangeListener((view, focused) -> {
+            view.setScaleX(focused ? 1.04f : 1.0f);
+            view.setScaleY(focused ? 1.04f : 1.0f);
+            view.setBackgroundColor(focused
+                    ? Color.rgb(75, 95, 76) : Color.rgb(38, 42, 62));
+        });
+        return button;
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void requestAudioPermissionWhenNeeded() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            permissionRequested = true;
+            setStatus("Ждём аудиосессию плеера…");
+            attachVisualizerIfReady();
+            return;
+        }
+        if (permissionRequested) return;
+        permissionRequested = true;
+        new AlertDialog.Builder(this)
+                .setTitle("Разрешение для визуализации")
+                .setMessage("Android требует разрешение на аудиоданные, чтобы визуализировать звук именно из плеера Sofa Radio. Микрофон не записывается, звук не сохраняется и никуда не отправляется.")
+                .setPositiveButton("Продолжить", (dialog, which) ->
+                        requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO },
+                                REQUEST_AUDIO_CAPTURE))
+                .setNegativeButton("Не сейчас", (dialog, which) ->
+                        setStatus("Без разрешения визуал не сможет реагировать на музыку"))
+                .show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_AUDIO_CAPTURE) return;
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            setStatus("Разрешение получено. Подключаем звук плеера…");
+            attachVisualizerIfReady();
+        } else {
+            setStatus("Разрешение не выдано: музыка не будет анализироваться для визуала");
+        }
+    }
+
+    @Override
+    public void onRoomStateChanged(RoomHostService service) {
+        renderRoomState(service);
+    }
+
+    private void renderRoomState(RoomHostService service) {
+        String title = service.getCurrentTrack();
+        trackLabel.setText(title.isEmpty() ? "Добавь музыку в общую очередь" : title);
+        attachVisualizerIfReady();
+    }
+
+    private void attachVisualizerIfReady() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) return;
+        if (roomService == null) return;
+        int sessionId = roomService.getAudioSessionId();
+        if (sessionId <= 0) {
+            releaseVisualizer();
+            setStatus("Запусти трек — визуал подключится к звуку плеера");
+            return;
+        }
+        if (visualizer != null && attachedSessionId == sessionId) return;
+
+        releaseVisualizer();
+        try {
+            Visualizer effect = new Visualizer(sessionId);
+            int[] range = Visualizer.getCaptureSizeRange();
+            int captureSize = Math.min(1024, range[1]);
+            captureSize = Math.max(range[0], captureSize);
+            if (effect.setCaptureSize(captureSize) != Visualizer.SUCCESS) {
+                effect.release();
+                throw new IllegalStateException("Не удалось настроить размер аудиобуфера");
+            }
+
+            int captureRate = Math.min(Visualizer.getMaxCaptureRate(), 20000);
+            int listenerStatus = effect.setDataCaptureListener(
+                    new Visualizer.OnDataCaptureListener() {
+                        @Override public void onWaveFormDataCapture(
+                                Visualizer source, byte[] waveform, int samplingRate) {
+                            visualizerCanvas.setWaveform(waveform);
+                        }
+
+                        @Override public void onFftDataCapture(
+                                Visualizer source, byte[] fft, int samplingRate) {
+                            visualizerCanvas.setFft(fft);
+                        }
+                    }, captureRate, true, true);
+            if (listenerStatus != Visualizer.SUCCESS) {
+                effect.release();
+                throw new IllegalStateException("Устройство не включило захват спектра");
+            }
+            if (effect.setEnabled(true) != Visualizer.SUCCESS) {
+                effect.release();
+                throw new IllegalStateException("Захват аудио недоступен на этом устройстве");
+            }
+
+            visualizer = effect;
+            attachedSessionId = sessionId;
+            visualizerCanvas.setAudioSignalAvailable(true);
+            setStatus("Подключено к звуку Sofa Radio · аудио не записывается");
+        } catch (RuntimeException error) {
+            releaseVisualizer();
+            visualizerCanvas.setAudioSignalAvailable(false);
+            setStatus("На этом ТВ недоступен захват аудиосессии: " + safeMessage(error));
+        }
+    }
+
+    private String safeMessage(Exception error) {
+        String message = error.getMessage();
+        if (message == null || message.trim().isEmpty()) return "ошибка аудиодвижка";
+        return message.length() > 90 ? message.substring(0, 90) : message;
+    }
+
+    private void releaseVisualizer() {
+        if (visualizer != null) {
+            try {
+                visualizer.setEnabled(false);
+                visualizer.setDataCaptureListener(null, 0, false, false);
+            } catch (RuntimeException ignored) { }
+            try { visualizer.release(); } catch (RuntimeException ignored) { }
+            visualizer = null;
+        }
+        attachedSessionId = -1;
+        if (visualizerCanvas != null) visualizerCanvas.setAudioSignalAvailable(false);
+    }
+
+    private void setStatus(String value) {
+        if (statusLabel != null) statusLabel.setText(value);
+    }
+
+    private void updateSceneButton() {
+        if (sceneButton != null && visualizerCanvas != null) {
+            sceneButton.setText("Сцена: " + visualizerCanvas.getSceneName());
+        }
+    }
+
+    private void downloadExtraScenes() {
+        downloadButton.setEnabled(false);
+        downloadButton.setText("Загружаем…");
+        downloadProgress.setVisibility(View.VISIBLE);
+        downloadProgress.setProgress(0);
+        setStatus("Загружаем набор сцен. Это разовая загрузка; затем всё будет работать офлайн.");
+
+        downloadExecutor.execute(() -> {
+            try {
+                int count = VisualizerPresetStore.download(this, percent ->
+                        runOnUiThread(() -> downloadProgress.setProgress(percent)));
+                JSONArray presets = VisualizerPresetStore.readDownloaded(this);
+                runOnUiThread(() -> {
+                    visualizerCanvas.addDownloadedPresets(presets);
+                    updateSceneButton();
+                    downloadButton.setText("Набор загружен");
+                    downloadButton.setEnabled(true);
+                    setStatus("Загружено сцен: " + count + ". Они сохранены на ТВ и доступны без интернета.");
+                    downloadProgress.setVisibility(View.GONE);
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    downloadButton.setText("Повторить загрузку");
+                    downloadButton.setEnabled(true);
+                    downloadProgress.setVisibility(View.GONE);
+                    setStatus("Не удалось загрузить сцены: " + safeMessage(error));
+                });
+            }
+        });
+    }
+
+    private static final class Scene {
+        final String name;
+        final String style;
+        final int[] colors;
+
+        Scene(String name, String style, int[] colors) {
+            this.name = name;
+            this.style = style;
+            this.colors = colors;
+        }
+
+        static Scene fromJson(JSONObject item) {
+            JSONArray palette = item.optJSONArray("colors");
+            if (palette == null || palette.length() < 3) return null;
+            int[] colors = new int[palette.length()];
+            try {
+                for (int i = 0; i < palette.length(); i++) {
+                    colors[i] = Color.parseColor(palette.getString(i));
+                }
+                return new Scene(item.getString("name"), item.getString("style"), colors);
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
+    }
+
+    private static final class VisualizerCanvas extends View {
+        private static final int BAR_COUNT = 72;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rectangle = new RectF();
+        private final Path path = new Path();
+        private final float[] levels = new float[BAR_COUNT];
+        private final List<Scene> scenes = new ArrayList<>();
+        private volatile byte[] fft = new byte[0];
+        private volatile byte[] waveform = new byte[0];
+        private volatile boolean audioSignalAvailable;
+        private int sceneIndex;
+
+        VisualizerCanvas(android.content.Context context) {
+            super(context);
+                scenes.add(new Scene("Живой спектр", "spectrum", new int[] {
+                    Color.rgb(111, 239, 176), Color.rgb(75, 174, 236),
+                    Color.rgb(148, 105, 245), Color.rgb(250, 116, 190)
+            }));
+            scenes.add(new Scene("Орбита", "orbit", new int[] {
+                    Color.rgb(100, 247, 206), Color.rgb(107, 139, 255),
+                    Color.rgb(222, 111, 238), Color.rgb(231, 252, 255)
+            }));
+            scenes.add(new Scene("Волна", "wave", new int[] {
+                    Color.rgb(83, 221, 231), Color.rgb(65, 126, 224),
+                    Color.rgb(142, 103, 233), Color.rgb(225, 239, 255)
+            }));
+        }
+
+        private int dp(int value) {
+            return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+        }
+
+        void setFft(byte[] value) {
+            fft = value.clone();
+            postInvalidate();
+        }
+
+        void setWaveform(byte[] value) {
+            waveform = value.clone();
+            postInvalidate();
+        }
+
+        void setAudioSignalAvailable(boolean available) {
+            audioSignalAvailable = available;
+            postInvalidate();
+        }
+
+        void addDownloadedPresets(JSONArray downloaded) {
+            if (downloaded == null) return;
+            for (int i = 0; i < downloaded.length(); i++) {
+                Scene scene = Scene.fromJson(downloaded.optJSONObject(i));
+                if (scene == null) continue;
+                boolean alreadyAdded = false;
+                for (Scene existing : scenes) {
+                    if (existing.name.equals(scene.name)) {
+                        alreadyAdded = true;
+                        break;
+                    }
+                }
+                if (!alreadyAdded) scenes.add(scene);
+            }
+            postInvalidate();
+        }
+
+        void nextScene() {
+            if (!scenes.isEmpty()) sceneIndex = (sceneIndex + 1) % scenes.size();
+            postInvalidate();
+        }
+
+        String getSceneName() {
+            return scenes.isEmpty() ? "—" : scenes.get(sceneIndex).name;
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            int width = getWidth();
+            int height = getHeight();
+            if (width <= 0 || height <= 0) return;
+
+            Scene scene = scenes.get(sceneIndex % scenes.size());
+            int[] palette = scene.colors;
+            paint.setShader(new LinearGradient(0, 0, width, height,
+                    palette[0], palette[palette.length - 1], Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, paint);
+            paint.setShader(null);
+            paint.setColor(Color.argb(105, 4, 6, 18));
+            canvas.drawRect(0, 0, width, height, paint);
+
+            float energy = updateLevels();
+            drawAmbientGlow(canvas, width, height, palette, energy);
+
+            if ("orbit".equals(scene.style)) {
+                drawOrbit(canvas, width, height, palette, energy);
+            } else if ("wave".equals(scene.style)) {
+                drawWave(canvas, width, height, palette, energy);
+            } else {
+                drawSpectrum(canvas, width, height, palette, energy);
+            }
+
+            postInvalidateDelayed(33);
+        }
+
+        private float updateLevels() {
+            byte[] data = fft;
+            float total = 0f;
+            for (int i = 0; i < BAR_COUNT; i++) {
+                float target;
+                if (data.length >= 8) {
+                    float position = (i + 1f) / BAR_COUNT;
+                    int bin = 1 + (int) (position * position * (data.length / 2f - 2));
+                    int real = data[Math.min(data.length - 1, bin * 2)];
+                    int imaginaryIndex = Math.min(data.length - 1, bin * 2 + 1);
+                    int imaginary = data[imaginaryIndex];
+                    float magnitude = (float) Math.sqrt(real * real + imaginary * imaginary);
+                    target = Math.min(1f, (float) Math.pow(magnitude / 52f, 0.78));
+                } else {
+                    target = audioSignalAvailable ? 0.025f : 0.07f;
+                }
+                levels[i] = levels[i] * 0.66f + target * 0.34f;
+                total += levels[i];
+            }
+            return total / BAR_COUNT;
+        }
+
+        private void drawAmbientGlow(Canvas canvas, int width, int height, int[] palette, float energy) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(palette[1]);
+            paint.setAlpha(18 + (int) (energy * 65));
+            float radius = Math.min(width, height) * (0.2f + energy * 0.18f);
+            canvas.drawCircle(width * 0.5f, height * 0.48f, radius, paint);
+            paint.setColor(palette[2]);
+            paint.setAlpha(18);
+            canvas.drawCircle(width * 0.18f, height * 0.35f, radius * 0.7f, paint);
+            paint.setAlpha(16);
+            canvas.drawCircle(width * 0.82f, height * 0.62f, radius * 0.85f, paint);
+        }
+
+        private void drawSpectrum(Canvas canvas, int width, int height, int[] palette, float energy) {
+            float centerX = width * 0.5f;
+            float baseY = height * 0.73f;
+            float availableWidth = width * 0.78f;
+            float gap = Math.max(3f, width / 360f);
+            float barWidth = availableWidth / BAR_COUNT - gap;
+            float maxHeight = height * 0.39f;
+            paint.setShader(new LinearGradient(0, baseY - maxHeight, 0, baseY,
+                    palette[0], palette[palette.length - 1], Shader.TileMode.CLAMP));
+            for (int i = 0; i < BAR_COUNT; i++) {
+                float x = centerX - availableWidth * 0.5f + i * (barWidth + gap);
+                float value = levels[i];
+                float barHeight = Math.max(4f, maxHeight * value);
+                rectangle.set(x, baseY - barHeight, x + barWidth, baseY);
+                paint.setAlpha(180 + (int) (70 * value));
+                canvas.drawRoundRect(rectangle, barWidth * 0.45f, barWidth * 0.45f, paint);
+                rectangle.set(x, baseY + dp(9), x + barWidth, baseY + dp(9) + barHeight * 0.22f);
+                paint.setAlpha(35);
+                canvas.drawRoundRect(rectangle, barWidth * 0.35f, barWidth * 0.35f, paint);
+            }
+            paint.setShader(null);
+            paint.setAlpha(255);
+        }
+
+        private void drawOrbit(Canvas canvas, int width, int height, int[] palette, float energy) {
+            float cx = width * 0.5f;
+            float cy = height * 0.49f;
+            float base = Math.min(width, height) * 0.19f;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(2f, dp(2)));
+            paint.setColor(Color.argb(60, 255, 255, 255));
+            canvas.drawCircle(cx, cy, base * 0.82f, paint);
+            canvas.drawCircle(cx, cy, base * (1.35f + energy * 0.15f), paint);
+            for (int i = 0; i < BAR_COUNT; i++) {
+                double angle = (Math.PI * 2.0 * i / BAR_COUNT) - Math.PI / 2.0;
+                float inner = base * (0.98f + levels[i] * 0.24f);
+                float outer = base * (1.1f + levels[i] * 0.94f);
+                float x1 = cx + (float) Math.cos(angle) * inner;
+                float y1 = cy + (float) Math.sin(angle) * inner;
+                float x2 = cx + (float) Math.cos(angle) * outer;
+                float y2 = cy + (float) Math.sin(angle) * outer;
+                paint.setColor(palette[i % palette.length]);
+                paint.setAlpha(150 + (int) (105 * levels[i]));
+                paint.setStrokeWidth(Math.max(2f, dp(3)));
+                canvas.drawLine(x1, y1, x2, y2, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.argb(110, 255, 255, 255));
+            canvas.drawCircle(cx, cy, base * (0.22f + energy * 0.08f), paint);
+            paint.setColor(palette[0]);
+            paint.setAlpha(120);
+            canvas.drawCircle(cx, cy, base * 0.1f, paint);
+            paint.setAlpha(255);
+        }
+
+        private void drawWave(Canvas canvas, int width, int height, int[] palette, float energy) {
+            byte[] wave = waveform;
+            float centerY = height * 0.52f;
+            float amplitude = height * (0.13f + energy * 0.22f);
+            path.reset();
+            int samples = wave.length > 0 ? wave.length : BAR_COUNT;
+            for (int i = 0; i < samples; i++) {
+                float x = width * 0.09f + width * 0.82f * i / Math.max(1, samples - 1);
+                float value;
+                if (wave.length > 0) {
+                    value = ((wave[i] & 0xff) - 128) / 128f;
+                } else {
+                    value = levels[i % BAR_COUNT] * ((i % 2 == 0) ? 1f : -1f);
+                }
+                float y = centerY - value * amplitude;
+                if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+            }
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(3f, dp(4)));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setShader(new LinearGradient(0, 0, width, 0,
+                    palette[0], palette[palette.length - 1], Shader.TileMode.CLAMP));
+            canvas.drawPath(path, paint);
+            paint.setShader(null);
+            paint.setColor(Color.argb(50, 255, 255, 255));
+            paint.setStrokeWidth(1f);
+            canvas.drawLine(width * 0.08f, centerY, width * 0.92f, centerY, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setAlpha(255);
+        }
+    }
+}

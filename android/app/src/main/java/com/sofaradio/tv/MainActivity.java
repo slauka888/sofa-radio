@@ -21,6 +21,7 @@ import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -71,6 +72,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     private Button devicesTab;
     private String lastQrUrl = "";
     private AppUpdateHelper appUpdateHelper;
+    private boolean openingVisualizer;
 
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
@@ -91,7 +93,14 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (!isTelevision()) {
-            startActivity(new Intent(this, PhoneControllerActivity.class));
+            Intent controllerIntent = new Intent(this, PhoneControllerActivity.class);
+            if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                String previewUrl = getIntent().getStringExtra("sofaradio.debug.preview_url");
+                if (previewUrl != null) {
+                    controllerIntent.putExtra("sofaradio.debug.preview_url", previewUrl);
+                }
+            }
+            startActivity(controllerIntent);
             finish();
             return;
         }
@@ -133,9 +142,10 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     protected void onStop() {
         if (appUpdateHelper != null) appUpdateHelper.onStop();
         if (roomService != null) {
-            roomService.pauseForBackground();
+            if (!openingVisualizer) roomService.pauseForBackground();
             roomService.detachObserver(this);
         }
+        openingVisualizer = false;
         // Keep the binding across temporary system activities such as the audio picker.
         // The started foreground service remains independent from this Activity either way.
         super.onStop();
@@ -183,7 +193,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(40), dp(28), dp(40), dp(34));
+        root.setPadding(dp(40), dp(24), dp(40), dp(22));
         root.setBackgroundColor(Color.rgb(10, 15, 21));
         scroll.addView(root);
 
@@ -217,16 +227,16 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         TextView intro = text("Музыка для общей комнаты", 29, Color.WHITE);
         intro.setTypeface(null, Typeface.BOLD);
-        intro.setPadding(0, dp(26), 0, dp(4));
+        intro.setPadding(0, dp(18), 0, dp(4));
         root.addView(intro);
         TextView introHint = text("Управляй воспроизведением на телевизоре и подключай телефоны в домашней сети.",
                 15, Color.rgb(147, 160, 173));
-        introHint.setPadding(0, 0, 0, dp(20));
+        introHint.setPadding(0, 0, 0, dp(14));
         root.addView(introHint);
 
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabs.setPadding(0, 0, 0, dp(18));
+        tabs.setPadding(0, 0, 0, dp(14));
         overviewTab = button("Обзор", false);
         devicesTab = button("Устройства", false);
         LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(dp(190), dp(50));
@@ -238,6 +248,19 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         overviewPanel = new LinearLayout(this);
         overviewPanel.setOrientation(LinearLayout.VERTICAL);
         root.addView(overviewPanel);
+
+        LinearLayout dashboardRow = new LinearLayout(this);
+        dashboardRow.setOrientation(LinearLayout.HORIZONTAL);
+        dashboardRow.setGravity(Gravity.TOP);
+        overviewPanel.addView(dashboardRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout playerColumn = new LinearLayout(this);
+        playerColumn.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams playerColumnParams = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f);
+        playerColumnParams.setMargins(0, 0, dp(14), 0);
+        dashboardRow.addView(playerColumn, playerColumnParams);
 
         LinearLayout playerCard = card();
         TextView nowLabel = text("СЕЙЧАС ИГРАЕТ", 12, Color.rgb(173, 190, 165));
@@ -255,11 +278,13 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         LinearLayout transport = new LinearLayout(this);
         transport.setOrientation(LinearLayout.HORIZONTAL);
-        Button previous = button("⏮  Предыдущий", false);
+        Button previous = button("⏮  Назад", false);
+        previous.setContentDescription("Предыдущий трек");
         previous.setOnClickListener(v -> { if (roomService != null) roomService.previousTrack(); });
         Button play = button("▶  Играть / Пауза", true);
         play.setOnClickListener(v -> { if (roomService != null) roomService.togglePlayback(); });
-        Button next = button("Следующий  ⏭", false);
+        Button next = button("Далее  ⏭", false);
+        next.setContentDescription("Следующий трек");
         next.setOnClickListener(v -> { if (roomService != null) roomService.nextTrack(); });
         LinearLayout.LayoutParams transportParams = new LinearLayout.LayoutParams(0, dp(58), 1f);
         transportParams.setMargins(0, 0, dp(10), 0);
@@ -269,40 +294,89 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         transport.addView(play, playParams);
         transport.addView(next, new LinearLayout.LayoutParams(0, dp(58), 1f));
         playerCard.addView(transport);
-        overviewPanel.addView(playerCard);
+        playerColumn.addView(playerCard);
 
         LinearLayout actionRow = new LinearLayout(this);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionRow.setPadding(0, dp(12), 0, dp(12));
-        Button add = button("＋  Добавить музыку", true);
+        actionRow.setPadding(0, dp(12), 0, dp(4));
+        Button add = button("＋  Музыка", true);
+        add.setContentDescription("Добавить музыку");
         add.setOnClickListener(v -> openAudioPicker());
-        Button diagnosticsButton = button("Диагностика на ПК", false);
+        Button diagnosticsButton = button("Диагностика", false);
+        diagnosticsButton.setContentDescription("Диагностика на ПК");
         diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
-        Button updateButton = button("Проверить обновление", false);
+        Button updateButton = button("Обновление", false);
+        updateButton.setContentDescription("Проверить обновление Sofa Radio");
         updateButton.setOnClickListener(v -> appUpdateHelper.checkForUpdates());
         LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(58), 1f);
         actionParams.setMargins(0, 0, dp(8), 0);
         actionRow.addView(add, actionParams);
         actionRow.addView(diagnosticsButton, actionParams);
         actionRow.addView(updateButton, new LinearLayout.LayoutParams(0, dp(58), 1f));
-        overviewPanel.addView(actionRow);
-        overviewTab.setNextFocusDownId(add.getId());
-        add.setNextFocusUpId(overviewTab.getId());
+        playerColumn.addView(actionRow);
+
+        Button visualizerButton = button("Визуализатор", false);
+        visualizerButton.setContentDescription("Открыть полноэкранный музыкальный визуализатор");
+        visualizerButton.setOnClickListener(v -> {
+            openingVisualizer = true;
+            try {
+                startActivity(new Intent(MainActivity.this, VisualizerActivity.class));
+            } catch (RuntimeException error) {
+                openingVisualizer = false;
+                if (roomService != null) roomService.getDiagnostics().warn("visualizer.launch_failed");
+            }
+        });
+        LinearLayout.LayoutParams visualizerButtonParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(54));
+        visualizerButtonParams.setMargins(0, dp(8), 0, 0);
+        playerColumn.addView(visualizerButton, visualizerButtonParams);
+
+        overviewTab.setNextFocusDownId(previous.getId());
+        previous.setNextFocusUpId(overviewTab.getId());
+        previous.setNextFocusDownId(add.getId());
+        add.setNextFocusUpId(previous.getId());
+        play.setNextFocusDownId(diagnosticsButton.getId());
+        diagnosticsButton.setNextFocusUpId(play.getId());
+        next.setNextFocusUpId(overviewTab.getId());
+        next.setNextFocusDownId(updateButton.getId());
+        updateButton.setNextFocusUpId(next.getId());
+        updateButton.setNextFocusDownId(visualizerButton.getId());
+        visualizerButton.setNextFocusUpId(updateButton.getId());
+
+        TextView privacy = text("Только домашняя сеть  ·  без облачного сервера",
+                12, Color.rgb(119, 132, 145));
+        privacy.setPadding(dp(2), dp(10), dp(2), 0);
+        playerColumn.addView(privacy);
 
         LinearLayout queueCard = card();
+        LinearLayout.LayoutParams queueCardParams = new LinearLayout.LayoutParams(0,
+                dp(462), 0.85f);
+        dashboardRow.addView(queueCard, queueCardParams);
         TextView queueTitle = text("ОЧЕРЕДЬ ВОСПРОИЗВЕДЕНИЯ", 12, Color.rgb(173, 190, 165));
         queueTitle.setTypeface(null, Typeface.BOLD);
         queueTitle.setLetterSpacing(0.12f);
         queueCard.addView(queueTitle);
-        queueView = text("Очередь пока пуста", 16, Color.rgb(221, 228, 233));
-        queueView.setPadding(0, dp(12), 0, 0);
-        queueCard.addView(queueView);
-        overviewPanel.addView(queueCard);
-
-        TextView privacy = text("Комната работает на телевизоре. Музыка и управление передаются только внутри домашней сети — без облачного сервера.",
-                13, Color.rgb(119, 132, 145));
-        privacy.setPadding(dp(2), dp(16), dp(2), 0);
-        overviewPanel.addView(privacy);
+        queueView = text("Очередь пока пуста", 15, Color.rgb(221, 228, 233));
+        queueView.setLineSpacing(dp(3), 1.0f);
+        queueView.setPadding(0, dp(12), 0, dp(8));
+        ScrollView queueScroll = new ScrollView(this);
+        queueScroll.setFillViewport(false);
+        queueScroll.setVerticalScrollBarEnabled(true);
+        queueScroll.setClipToPadding(false);
+        queueScroll.setFocusable(true);
+        queueScroll.setFocusableInTouchMode(false);
+        queueScroll.setId(View.generateViewId());
+        queueScroll.setPadding(dp(4), dp(4), dp(4), dp(4));
+        queueScroll.setOnFocusChangeListener((view, focused) -> {
+            queueScroll.setBackground(focused
+                    ? pillBackground(Color.TRANSPARENT, Color.WHITE) : null);
+        });
+        next.setNextFocusRightId(queueScroll.getId());
+        queueScroll.setNextFocusLeftId(next.getId());
+        queueScroll.addView(queueView, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        queueCard.addView(queueScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         devicesPanel = new LinearLayout(this);
         devicesPanel.setOrientation(LinearLayout.VERTICAL);
@@ -311,13 +385,13 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         deviceSummaryView = text("Подключено пультов: 0 · Обнаружено приложений: 0", 17, Color.WHITE);
         deviceSummaryView.setTypeface(null, Typeface.BOLD);
-        deviceSummaryView.setPadding(dp(2), 0, 0, dp(14));
+        deviceSummaryView.setPadding(dp(2), 0, 0, dp(10));
         devicesPanel.addView(deviceSummaryView);
 
         LinearLayout deviceContent = new LinearLayout(this);
         deviceContent.setOrientation(LinearLayout.HORIZONTAL);
         devicesPanel.addView(deviceContent, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(440)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(400)));
 
         LinearLayout connectedCard = card();
         LinearLayout.LayoutParams connectedParams = new LinearLayout.LayoutParams(0,
@@ -350,7 +424,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         qrView.setBackgroundColor(Color.WHITE);
         qrView.setPadding(dp(8), dp(8), dp(8), dp(8));
         qrView.setFocusable(false);
-        LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(dp(210), dp(210));
+        LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(dp(190), dp(190));
         qrParams.gravity = Gravity.CENTER_HORIZONTAL;
         qrParams.setMargins(0, dp(4), 0, dp(12));
         qrCard.addView(qrView, qrParams);
@@ -367,7 +441,31 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         devicesTab.setOnClickListener(v -> showPanel(true));
         showPanel(false);
         setContentView(scroll);
+        applyBrandTypeface();
         overviewTab.post(() -> overviewTab.requestFocus());
+    }
+
+    private void applyBrandTypeface() {
+        try {
+            Typeface bundled = Typeface.createFromAsset(getAssets(), "fonts/plus-jakarta-sans.ttf");
+            applyBrandTypefaceRecursively(findViewById(android.R.id.content), bundled);
+        } catch (RuntimeException error) {
+            // Keep the system font as a safe fallback if the bundled face cannot be loaded.
+        }
+    }
+
+    private void applyBrandTypefaceRecursively(View view, Typeface bundled) {
+        if (view instanceof TextView) {
+            TextView textView = (TextView) view;
+            int style = textView.getTypeface() == null ? Typeface.NORMAL : textView.getTypeface().getStyle();
+            textView.setTypeface(Typeface.create(bundled, style));
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                applyBrandTypefaceRecursively(group.getChildAt(i), bundled);
+            }
+        }
     }
 
     private LinearLayout card() {

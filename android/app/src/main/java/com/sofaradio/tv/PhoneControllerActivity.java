@@ -18,6 +18,7 @@ import android.os.Build;
 import android.view.View;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.ConsoleMessage;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebResourceRequest;
@@ -61,6 +62,7 @@ public final class PhoneControllerActivity extends Activity {
     private ServerSocket presenceSocket;
     private Thread presenceThread;
     private TextView statusView;
+    private LinearLayout onboardingPanel;
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
     private final AtomicBoolean resolving = new AtomicBoolean(false);
@@ -79,75 +81,121 @@ public final class PhoneControllerActivity extends Activity {
         diagnostics.info("phone_controller.started");
         appUpdateHelper = new AppUpdateHelper(this);
         buildUi();
+
+        // CI-only preview: permit one fixed emulator host/port/token, never an arbitrary URL.
+        String previewUrl = getIntent().getStringExtra("sofaradio.debug.preview_url");
+        if (isAllowedDebugPreviewUrl(previewUrl)) {
+            diagnostics.info("phone.debug_webview_preview_opened");
+            openRoom(previewUrl, "Тестовая комната");
+        }
+    }
+
+    private boolean isAllowedDebugPreviewUrl(String value) {
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0
+                || value == null) return false;
+        try {
+            Uri uri = Uri.parse(value);
+            return "http".equalsIgnoreCase(uri.getScheme())
+                    && "10.0.2.2".equals(uri.getHost())
+                    && uri.getPort() == 8765
+                    && (uri.getPath() == null || uri.getPath().isEmpty() || "/".equals(uri.getPath()))
+                    && "ci-preview".equals(uri.getQueryParameter("token"));
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(26), dp(30), dp(26), dp(22));
         root.setBackgroundColor(0xff0a0f15);
+
+        onboardingPanel = new LinearLayout(this);
+        onboardingPanel.setOrientation(LinearLayout.VERTICAL);
+        onboardingPanel.setPadding(dp(22), dp(24), dp(22), dp(14));
 
         TextView title = new TextView(this);
         title.setText("SOFA RADIO");
-        title.setTextSize(28);
+        title.setTextSize(25);
         title.setTextColor(0xffb7ef67);
         title.setTypeface(null, Typeface.BOLD);
-        title.setLetterSpacing(0.08f);
-        root.addView(title);
+        title.setLetterSpacing(0.075f);
+        onboardingPanel.addView(title);
 
         TextView tagline = new TextView(this);
-        tagline.setText("ПУЛЬТ ДЛЯ ДОМАШНЕЙ МУЗЫКАЛЬНОЙ КОМНАТЫ");
-        tagline.setTextSize(11);
+        tagline.setText("МУЗЫКАЛЬНАЯ КОМНАТА В ДОМАШНЕЙ СЕТИ");
+        tagline.setTextSize(10);
         tagline.setTextColor(0xff8998a5);
         tagline.setTypeface(null, Typeface.BOLD);
-        tagline.setLetterSpacing(0.08f);
-        tagline.setPadding(0, dp(3), 0, dp(28));
-        root.addView(tagline);
+        tagline.setLetterSpacing(0.07f);
+        tagline.setPadding(0, dp(4), 0, dp(26));
+        onboardingPanel.addView(tagline);
 
         TextView section = new TextView(this);
         section.setText("Подключение к телевизору");
-        section.setTextSize(23);
+        section.setTextSize(22);
         section.setTextColor(0xffffffff);
         section.setTypeface(null, Typeface.BOLD);
-        root.addView(section);
+        onboardingPanel.addView(section);
 
         TextView explanation = new TextView(this);
         explanation.setText("Телевизор найдётся автоматически, если оба устройства подключены к одной домашней сети.");
         explanation.setTextSize(14);
         explanation.setTextColor(0xff9aa8b4);
-        explanation.setPadding(0, dp(6), 0, dp(18));
-        root.addView(explanation);
+        explanation.setLineSpacing(dp(2), 1.0f);
+        explanation.setPadding(0, dp(5), 0, dp(16));
+        onboardingPanel.addView(explanation);
 
         statusView = new TextView(this);
         statusView.setText(R.string.phone_searching);
-        statusView.setTextSize(16);
+        statusView.setTextSize(15);
         statusView.setTextColor(0xffe9f0e6);
-        statusView.setLineSpacing(dp(3), 1.0f);
-        statusView.setPadding(dp(18), dp(18), dp(18), dp(18));
+        statusView.setLineSpacing(dp(2), 1.0f);
+        statusView.setPadding(dp(16), dp(15), dp(16), dp(15));
         statusView.setBackground(phonePanelBackground());
-        root.addView(statusView, new LinearLayout.LayoutParams(
+        onboardingPanel.addView(statusView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setPadding(0, dp(14), 0, dp(20));
-        Button retry = phoneButton("Искать телевизор снова", true);
-        retry.setOnClickListener(v -> restartDiscovery());
-        Button diagnosticsButton = phoneButton("Отправить диагностику", false);
-        diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(56), 1f);
-        actionParams.setMargins(0, 0, dp(10), 0);
-        actions.addView(retry, actionParams);
-        actions.addView(diagnosticsButton, new LinearLayout.LayoutParams(0, dp(56), 1f));
-        root.addView(actions);
+        actions.setPadding(0, dp(14), 0, dp(4));
 
-        Button updateButton = phoneButton("Проверить обновление Sofa Radio", false);
-        updateButton.setOnClickListener(v -> appUpdateHelper.checkForUpdates());
-        LinearLayout.LayoutParams updateParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(54));
-        updateParams.bottomMargin = dp(14);
-        root.addView(updateButton, updateParams);
+        Button retry = phoneButton("Найти телевизор", true);
+        retry.setOnClickListener(v -> {
+            diagnostics.info("phone.discovery_retry_requested");
+            restartDiscovery();
+        });
+        Button diagnosticsButton = phoneButton("Диагностика на ПК", false);
+        diagnosticsButton.setOnClickListener(v -> {
+            diagnostics.info("phone.diagnostics_discovery_requested");
+            discoverDiagnosticsReceiver();
+        });
+
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(
+                0, dp(54), 1f);
+        actionParams.setMargins(0, 0, dp(8), 0);
+        actions.addView(retry, actionParams);
+        actions.addView(diagnosticsButton, new LinearLayout.LayoutParams(
+                0, dp(54), 1f));
+        onboardingPanel.addView(actions);
+
+        TextView updateButton = new TextView(this);
+        updateButton.setText("Проверить обновление Sofa Radio");
+        updateButton.setTextSize(13);
+        updateButton.setTextColor(0xffa3a3b8);
+        updateButton.setGravity(android.view.Gravity.CENTER);
+        updateButton.setMinHeight(dp(48));
+        updateButton.setPadding(dp(8), dp(8), dp(8), dp(8));
+        updateButton.setOnClickListener(v -> {
+            diagnostics.info("phone.update_check_requested");
+            appUpdateHelper.checkForUpdates();
+        });
+        onboardingPanel.addView(updateButton, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+
+        root.addView(onboardingPanel, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         webView = new WebView(this);
         webView.setVisibility(View.GONE);
@@ -169,9 +217,37 @@ public final class PhoneControllerActivity extends Activity {
             @Override public void onPageFinished(WebView view, String url) {
                 diagnostics.info("phone.controller_page_loaded");
             }
+
+            @Override public void onReceivedError(WebView view, WebResourceRequest request,
+                                                  android.webkit.WebResourceError error) {
+                if (request != null && request.isForMainFrame()) {
+                    diagnostics.warn("phone.controller_page_load_failed");
+                    runOnUiThread(() -> {
+                        if (isFinishing() || onboardingPanel == null) return;
+                        onboardingPanel.setVisibility(View.VISIBLE);
+                        webView.setVisibility(View.GONE);
+                        pageOpened = false;
+                        currentRoomUrl = "";
+                        setStatus("Не удалось открыть пульт. Проверьте связь с телевизором и попробуйте снова.");
+                    });
+                }
+            }
         });
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onConsoleMessage(ConsoleMessage consoleMessage) {
+                if (consoleMessage != null) {
+                    String message = consoleMessage.message();
+                    String prefix = "SOFA_RADIO_EVENT:";
+                    if (message != null && message.startsWith(prefix)) {
+                        recordControllerEvent(message.substring(prefix.length()));
+                        return true;
+                    }
+                }
+                return super.onConsoleMessage(consoleMessage);
+            }
+
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                diagnostics.info("phone.controller_file_picker_opened");
                 if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
                 fileChooserCallback = callback;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -185,6 +261,98 @@ public final class PhoneControllerActivity extends Activity {
         root.addView(webView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
+        applySystemBarInsets(root);
+    }
+
+    /**
+     * Android 15 enforces edge-to-edge for targetSdk 35. Apply system bars and
+     * display cutout insets to the native root so the embedded WebView's fixed
+     * top status and bottom queue sheet stay outside Android's status/navigation bars.
+     */
+    private void applySystemBarInsets(View root) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            int left;
+            int top;
+            int right;
+            int bottom;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.graphics.Insets safe = insets.getInsets(
+                        android.view.WindowInsets.Type.systemBars()
+                                | android.view.WindowInsets.Type.displayCutout());
+                left = safe.left;
+                top = safe.top;
+                right = safe.right;
+                bottom = safe.bottom;
+            } else {
+                left = insets.getSystemWindowInsetLeft();
+                top = insets.getSystemWindowInsetTop();
+                right = insets.getSystemWindowInsetRight();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            view.setPadding(left, top, right, bottom);
+            return insets.consumeSystemWindowInsets();
+        });
+        root.requestApplyInsets();
+    }
+
+    /**
+     * Accept only a fixed allow-list of UI event names from the TV-hosted page.
+     * No track titles, file names, room tokens, URLs, IP addresses or raw console text
+     * are copied into the local diagnostics archive.
+     */
+    private void recordControllerEvent(String event) {
+        if (diagnostics == null || event == null) return;
+        switch (event) {
+            case "websocket.connect_started":
+                diagnostics.info("phone.controller_websocket_connect_started");
+                break;
+            case "websocket.connected":
+                diagnostics.info("phone.controller_websocket_connected");
+                break;
+            case "websocket.closed":
+                diagnostics.warn("phone.controller_websocket_closed");
+                break;
+            case "websocket.reconnecting":
+                diagnostics.info("phone.controller_websocket_reconnecting");
+                break;
+            case "websocket.error":
+                diagnostics.warn("phone.controller_websocket_error");
+                break;
+            case "websocket.missing_token":
+                diagnostics.warn("phone.controller_missing_room_token");
+                break;
+            case "state.parse_failed":
+                diagnostics.warn("phone.controller_state_parse_failed");
+                break;
+            case "queue.opened":
+                diagnostics.info("phone.controller_queue_opened");
+                break;
+            case "queue.closed":
+                diagnostics.info("phone.controller_queue_closed");
+                break;
+            case "command.toggle":
+                diagnostics.info("phone.controller_command_toggle");
+                break;
+            case "command.previous":
+                diagnostics.info("phone.controller_command_previous");
+                break;
+            case "command.next":
+                diagnostics.info("phone.controller_command_next");
+                break;
+            case "upload.started":
+                diagnostics.info("phone.controller_upload_started");
+                break;
+            case "upload.succeeded":
+                diagnostics.info("phone.controller_upload_succeeded");
+                break;
+            case "upload.failed":
+                diagnostics.warn("phone.controller_upload_failed");
+                break;
+            default:
+                // Ignore unknown messages so arbitrary web content cannot pollute diagnostics.
+                break;
+        }
     }
 
     private Button phoneButton(String value, boolean primary) {
@@ -459,6 +627,7 @@ public final class PhoneControllerActivity extends Activity {
             currentRoomUrl = url;
             diagnostics.info(reconnect ? "phone.room_address_refreshed" : "phone.room_controller_opened");
             statusView.setText(getString(R.string.phone_connecting_to_tv, serviceName));
+            onboardingPanel.setVisibility(View.GONE);
             webView.setVisibility(View.VISIBLE);
             webView.loadUrl(url);
         });
@@ -473,6 +642,7 @@ public final class PhoneControllerActivity extends Activity {
             webView.stopLoading();
             webView.loadUrl("about:blank");
             webView.setVisibility(View.GONE);
+            onboardingPanel.setVisibility(View.VISIBLE);
             pageOpened = false;
             currentRoomUrl = "";
         }
@@ -601,6 +771,7 @@ public final class PhoneControllerActivity extends Activity {
         return summary;
     }
     private void sendDiagnosticsToPc(DiagnosticsReceiverDiscovery.Receiver receiver) {
+        diagnostics.info("phone.diagnostics_upload_confirmed");
         if (statusView != null) statusView.setText(R.string.diagnostics_preparing);
         JSONObject summary = buildPhoneDiagnosticsSummary();
         diagnosticExecutor.execute(() -> {

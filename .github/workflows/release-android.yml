@@ -17,11 +17,36 @@ permissions:
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
+    environment: sofa-radio-signing
     steps:
       - name: Checkout release source
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Require stable releases to come from main
+        shell: bash
+        env:
+          RELEASE_EVENT: ${{ github.event_name }}
+          RELEASE_REF: ${{ github.ref }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          if [[ "$RELEASE_EVENT" == "workflow_dispatch" ]]; then
+            if [[ "$RELEASE_REF" != "refs/heads/main" ]]; then
+              echo "::error::Manual stable releases must be dispatched from main, never from a draft feature branch."
+              exit 1
+            fi
+          elif [[ "$RELEASE_EVENT" == "push" ]]; then
+            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            if ! git merge-base --is-ancestor "$RELEASE_SHA" refs/remotes/origin/main; then
+              echo "::error::Stable release tags must point to a commit already reachable from main."
+              exit 1
+            fi
+          else
+            echo "::error::Unsupported stable release event: $RELEASE_EVENT"
+            exit 1
+          fi
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -52,17 +77,22 @@ jobs:
 
       - name: Validate signing secrets and restore private keystore
         env:
-          SOFA_RELEASE_KEYSTORE_BASE64: ${{ secrets.SOFA_RELEASE_KEYSTORE_BASE64 }}
-          SOFA_RELEASE_STORE_PASSWORD: ${{ secrets.SOFA_RELEASE_STORE_PASSWORD }}
-          SOFA_RELEASE_KEY_ALIAS: ${{ secrets.SOFA_RELEASE_KEY_ALIAS }}
-          SOFA_RELEASE_KEY_PASSWORD: ${{ secrets.SOFA_RELEASE_KEY_PASSWORD }}
+          SOFA_SIGNING_ENVIRONMENT_READY: ${{ vars.SOFA_SIGNING_ENVIRONMENT_READY }}
+          SOFA_SIGNING_KEYSTORE_BASE64: ${{ secrets.SOFA_SIGNING_KEYSTORE_BASE64 }}
+          SOFA_SIGNING_STORE_PASSWORD: ${{ secrets.SOFA_SIGNING_STORE_PASSWORD }}
+          SOFA_SIGNING_KEY_ALIAS: ${{ secrets.SOFA_SIGNING_KEY_ALIAS }}
+          SOFA_SIGNING_KEY_PASSWORD: ${{ secrets.SOFA_SIGNING_KEY_PASSWORD }}
         shell: bash
         run: |
-          if [ -z "$SOFA_RELEASE_KEYSTORE_BASE64" ] || [ -z "$SOFA_RELEASE_STORE_PASSWORD" ] || [ -z "$SOFA_RELEASE_KEY_ALIAS" ] || [ -z "$SOFA_RELEASE_KEY_PASSWORD" ]; then
-            echo "::error::All four Android release signing secrets must be configured before a public APK can be built."
+          if [ "$SOFA_SIGNING_ENVIRONMENT_READY" != "true" ]; then
+            echo "::error::The sofa-radio-signing Environment is not marked ready. Configure required reviewers, deployment restrictions, Environment secrets and the readiness variable first."
             exit 1
           fi
-          echo "$SOFA_RELEASE_KEYSTORE_BASE64" | base64 --decode > android/app/sofa-radio-release.jks
+          if [ -z "$SOFA_SIGNING_KEYSTORE_BASE64" ] || [ -z "$SOFA_SIGNING_STORE_PASSWORD" ] || [ -z "$SOFA_SIGNING_KEY_ALIAS" ] || [ -z "$SOFA_SIGNING_KEY_PASSWORD" ]; then
+            echo "::error::Protected Environment signing secrets are missing."
+            exit 1
+          fi
+          echo "$SOFA_SIGNING_KEYSTORE_BASE64" | base64 --decode > android/app/sofa-radio-release.jks
           test -s android/app/sofa-radio-release.jks
 
       - name: Set up Gradle
@@ -77,7 +107,15 @@ jobs:
         run: |
           VERSION="${RELEASE_TAG#v}"
           IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
-          VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          if [ "$MAJOR" -gt 2 ] || [ "$MINOR" -gt 999 ] || [ "$PATCH" -gt 99 ]; then
+            echo "::error::Version components exceed the reserved Android versionCode ranges."
+            exit 1
+          fi
+          VERSION_CODE=$((MAJOR * 1000000000 + MINOR * 1000000 + PATCH * 10000 + 9999))
+          if [ "$VERSION_CODE" -gt 2100000000 ]; then
+            echo "::error::Calculated Android versionCode exceeds the platform limit."
+            exit 1
+          fi
           python3 - "$VERSION" "$VERSION_CODE" <<'PY'
           import pathlib
           import re
@@ -101,9 +139,9 @@ jobs:
       - name: Build signed release APK
         env:
           SOFA_RELEASE_KEYSTORE_FILE: ${{ github.workspace }}/android/app/sofa-radio-release.jks
-          SOFA_RELEASE_STORE_PASSWORD: ${{ secrets.SOFA_RELEASE_STORE_PASSWORD }}
-          SOFA_RELEASE_KEY_ALIAS: ${{ secrets.SOFA_RELEASE_KEY_ALIAS }}
-          SOFA_RELEASE_KEY_PASSWORD: ${{ secrets.SOFA_RELEASE_KEY_PASSWORD }}
+          SOFA_RELEASE_STORE_PASSWORD: ${{ secrets.SOFA_SIGNING_STORE_PASSWORD }}
+          SOFA_RELEASE_KEY_ALIAS: ${{ secrets.SOFA_SIGNING_KEY_ALIAS }}
+          SOFA_RELEASE_KEY_PASSWORD: ${{ secrets.SOFA_SIGNING_KEY_PASSWORD }}
         run: gradle -p android :app:assembleRelease --stacktrace
 
       - name: Prepare stable download filename

@@ -1,0 +1,56 @@
+# Sofa Radio — visual QA and automated previews
+
+This document describes what GitHub Actions can render and what still requires a real device.
+
+## Automated previews
+
+| Surface | CI environment | What is captured | Limitation |
+|---|---|---|---|
+| Phone remote page | Playwright + Chromium, 320/360/390/430/768 px | Queue collapsed/open, active track, transport state, responsive layout | Mock TV state and WebSocket; not a real phone/WebView session |
+| Android TV dashboard | Android TV emulator, API 28, 1920×1080 | Overview and Devices tabs | Emulator networking and remote hardware differ from a physical TV |
+| Android phone controller | Android emulator, API 35, Pixel 7 Pro profile + isolated CI-only local TV preview server | Native discovery screen, connected Android WebView controller, expanded queue, local diagnostics events | Uses simulated TV state over a real emulator WebView; no physical phone/TV radio or Wi-Fi behavior is proven |
+
+The preview workflows upload PNG screenshots as Actions artifacts named:
+
+- `sofa-radio-controller-visual-preview`
+- `sofa-radio-android-tv-emulator-preview`
+- `sofa-radio-android-phone-emulator-preview` (discovery, connected WebView, queue-open state and local diagnostics event log)
+
+## Privacy-safe controller diagnostics
+
+The controller page emits only fixed event identifiers to the Android WebView console. `PhoneControllerActivity` accepts an allow-list and writes mapped names to the existing local `DiagnosticsLog`.
+
+Events cover WebSocket connect/open/close/reconnect/error, queue open/close, transport button commands, and upload start/success/failure. Raw console messages are not stored. Do not add track titles, original filenames, room tokens, IP addresses, full URLs, or audio data to diagnostics.
+
+TV-host diagnostics remain the source for authoritative room events such as actual WebSocket client changes, Ping/Pong, transport commands, media preparation, file reception, queue changes and server errors.
+
+## Visual work still to do
+
+1. Refine the compact phone remote after reviewing its five-width screenshot set; the current checks use Chromium with a mocked room state. Validate font scaling, touch behavior and WebView differences on a real Android device.
+2. The native phone discovery screen is condensed to two primary actions. An Android phone emulator screenshot confirms the compact layout; after a TV is discovered, the onboarding panel hides and the embedded remote takes the full viewport. A main-page load error returns to discovery. Still verify the connected WebView inside Android WebView against a real TV.
+3. The connected phone controller is exercised inside Android WebView using a fixed debug-only URL (10.0.2.2:8765 and a CI token) with a local fake TV room. Native Android WindowInsets are applied to the root so the WebView status pill and bottom queue sheet stay clear of the Android status/navigation bars. CI verifies the WebSocket-connected diagnostics event, opens the queue and checks the corresponding local event. This does not change release behavior or permit arbitrary debug URLs.
+4. The TV Overview has been changed to a two-column layout: playback/transport/actions on the left and a separately scrollable queue on the right. The queue now has D-pad focus with a visible focus border. Review the latest Android TV emulator screenshots at 1080p, then validate navigation on an actual remote. The Devices panel QR card has also been shortened slightly.
+5. Review the desktop diagnostics receiver's Windows interface and error/confirmation states.
+6. Review iOS screens separately after Android interactions stabilize.
+
+## Device checks that CI cannot replace
+
+- TV and phone on the actual home LAN, including Ethernet-TV / Wi-Fi-phone.
+- Ten-minute idle WebSocket session, two phones, Play/Pause/Next/Previous and queue synchronization.
+- Phone lock/background and TV Home/background transitions.
+- File transfer from phone to TV and the explicit desktop diagnostics upload flow.
+- Wi-Fi loss/recovery, app restart, TV restart and queue persistence.
+- Actual remote-control D-pad, overscan, font scaling and touch targets.
+
+## Current implementation status
+
+- [x] Compact browser controller with responsive screenshot checks.
+- [x] Privacy-safe WebView event allow-list connected to local phone diagnostics.
+- [x] Condensed phone discovery screen; controller fills the screen after discovery.
+- [x] TV Overview changed to side-by-side playback and queue layout; queue is D-pad focusable and scrollable.
+- [x] GitHub Actions Android TV and phone emulator screenshot jobs.
+- [x] Connected-phone WebView visual test inside Android emulator with an isolated fake local room; the full real TV/phone LAN path remains untested.
+- [ ] End-to-end diagnostics upload from phone to desktop receiver and explicit private-repository upload.
+- [ ] Physical TV/phone smoke tests and actual remote D-pad checks.
+
+No release should be made based only on screenshots or successful compilation.

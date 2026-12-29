@@ -5,11 +5,21 @@ on:
     branches: [main]
     paths:
       - 'android/**'
+      - 'tools/controller_visual_test.mjs'
+      - 'tools/android_controller_preview_server.mjs'
+      - 'tools/android_phone_emulator_capture.mjs'
       - '.github/workflows/android-build.yml'
+      - '.github/workflows/release-android.yml'
+      - '.github/workflows/preview-sign.yml'
   pull_request:
     paths:
       - 'android/**'
+      - 'tools/controller_visual_test.mjs'
+      - 'tools/android_controller_preview_server.mjs'
+      - 'tools/android_phone_emulator_capture.mjs'
       - '.github/workflows/android-build.yml'
+      - '.github/workflows/release-android.yml'
+      - '.github/workflows/preview-sign.yml'
   workflow_dispatch:
 
 permissions:
@@ -64,11 +74,209 @@ jobs:
             android/app/build/reports/lint-results-debug.html
             android/app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
           if-no-files-found: warn
-      - name: Build debug APK
-        run: gradle -p android :app:assembleDebug --stacktrace
+      - name: Build debug and unsigned preview APKs
+        shell: bash
+        env:
+          PREVIEW_BASE_VERSION: '0.6.0'
+        run: |
+          if [ "$GITHUB_RUN_NUMBER" -lt 1 ] || [ "$GITHUB_RUN_NUMBER" -gt 9998 ]; then
+            echo "::error::Preview build number is outside the reserved 1..9998 range."
+            exit 1
+          fi
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$PREVIEW_BASE_VERSION"
+          VERSION_CODE=$((MAJOR * 1000000000 + MINOR * 1000000 + PATCH * 10000 + GITHUB_RUN_NUMBER))
+          PREVIEW_VERSION="${PREVIEW_BASE_VERSION}-preview.${GITHUB_RUN_NUMBER}"
+          gradle -p android :app:assembleDebug :app:assemblePreview \
+            -PsofaVersionName="$PREVIEW_VERSION" \
+            -PsofaVersionCode="$VERSION_CODE" \
+            --stacktrace
+
+          mkdir -p artifacts/preview-candidate
+          UNSIGNED_APK="$(find android/app/build/outputs/apk/preview -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          if [ -z "$UNSIGNED_APK" ] || [ ! -s "$UNSIGNED_APK" ]; then
+            echo "::error::Unsigned preview APK was not produced."
+            exit 1
+          fi
+          cp "$UNSIGNED_APK" artifacts/preview-candidate/sofa-radio-preview-unsigned.apk
+          CANDIDATE_SHA256="$(sha256sum artifacts/preview-candidate/sofa-radio-preview-unsigned.apk | cut -d ' ' -f 1)"
+          {
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_number=$GITHUB_RUN_NUMBER"
+            echo "head_sha=$GITHUB_SHA"
+            echo "version_name=$PREVIEW_VERSION"
+            echo "version_code=$VERSION_CODE"
+            echo "candidate_sha256=$CANDIDATE_SHA256"
+          } > artifacts/preview-candidate/preview-metadata.txt
+      - name: Upload unsigned preview candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: sofa-radio-preview-candidate
+          path: artifacts/preview-candidate/*
+          if-no-files-found: error
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: sofa-radio-tv-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  controller-visual:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright
+        run: npm install --no-save --no-audit --no-fund playwright@1.66.1
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run responsive controller visual checks
+        run: node tools/controller_visual_test.mjs
+      - name: Upload phone controller screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sofa-radio-controller-visual-preview
+          path: artifacts/controller-visual/*.png
+          if-no-files-found: warn
+
+  android-tv-emulator-preview:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: sofa-radio-tv-debug
+          path: artifacts/apk
+      - name: Enable KVM when available
+        shell: bash
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          else
+            echo "KVM is unavailable on this runner; emulator action will use its supported fallback."
+          fi
+      - name: Boot Android TV emulator and capture native screens
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            mkdir -p artifacts/android-tv
+            test -s artifacts/apk/app-debug.apk
+            adb install -r artifacts/apk/app-debug.apk
+            adb shell am force-stop com.sofaradio.tv
+            adb shell am start -W -n com.sofaradio.tv/.MainActivity
+            sleep 8
+            adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.MainActivity'
+            adb exec-out screencap -p > artifacts/android-tv/tv-overview.png
+            adb shell input keyevent KEYCODE_DPAD_DOWN
+            sleep 1
+            adb exec-out screencap -p > artifacts/android-tv/tv-focus-previous.png
+            adb shell input keyevent KEYCODE_DPAD_RIGHT
+            adb shell input keyevent KEYCODE_DPAD_RIGHT
+            sleep 1
+            adb exec-out screencap -p > artifacts/android-tv/tv-focus-next.png
+            adb shell input keyevent KEYCODE_DPAD_RIGHT
+            sleep 1
+            adb exec-out screencap -p > artifacts/android-tv/tv-focus-queue.png
+            adb shell input keyevent KEYCODE_DPAD_LEFT
+            adb shell input keyevent KEYCODE_DPAD_UP
+            adb shell input keyevent KEYCODE_DPAD_RIGHT
+            adb shell input keyevent KEYCODE_DPAD_CENTER
+            sleep 2
+            adb exec-out screencap -p > artifacts/android-tv/tv-devices.png
+            adb shell pm grant com.sofaradio.tv android.permission.RECORD_AUDIO
+            # Open the visualizer through the real TV UI; the Activity is intentionally not exported.
+            adb shell input keyevent KEYCODE_BACK
+            sleep 1
+            adb shell uiautomator dump /sdcard/sofa-window.xml >/dev/null
+            python3 -c 'import re, subprocess; xml = subprocess.check_output(["adb", "shell", "cat", "/sdcard/sofa-window.xml"], text=True); pattern = "text=" + chr(34) + "Визуализатор" + chr(34) + "[^>]*bounds=" + chr(34) + r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]" + chr(34); match = re.search(pattern, xml); assert match, "Visualizer button not found in TV UI hierarchy"; left, top, right, bottom = map(int, match.groups()); x = (left + right) // 2; y = (top + bottom) // 2; print(f"Opening visualizer button at {x},{y}"); subprocess.check_call(["adb", "shell", "input", "tap", str(x), str(y)])'
+            sleep 3
+            adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.VisualizerActivity'
+            adb exec-out screencap -p > artifacts/android-tv/tv-visualizer.png
+            adb shell input keyevent KEYCODE_BACK
+            sleep 1
+            test -s artifacts/android-tv/tv-overview.png
+            test -s artifacts/android-tv/tv-devices.png
+            test -s artifacts/android-tv/tv-visualizer.png
+      - name: Upload Android TV emulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sofa-radio-android-tv-emulator-preview
+          path: artifacts/android-tv/*.png
+          if-no-files-found: warn
+
+  android-phone-emulator-preview:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js for the local TV preview
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Start the isolated local TV preview server
+        shell: bash
+        run: |
+          npm install --no-save --no-audit --no-fund ws@8.18.3
+          node tools/android_controller_preview_server.mjs > "$RUNNER_TEMP/sofa-radio-preview-server.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/sofa-radio-preview-server.pid"
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent "http://127.0.0.1:8765/?token=ci-preview" >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/sofa-radio-preview-server.log"
+          exit 1
+      - name: Download debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: sofa-radio-tv-debug
+          path: artifacts/apk
+      - name: Enable KVM when available
+        shell: bash
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          else
+            echo "KVM is unavailable on this runner; emulator action will use its supported fallback."
+          fi
+      - name: Boot Android phone emulator and capture native plus connected WebView screens
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            node tools/android_phone_emulator_capture.mjs
+      - name: Upload Android phone emulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sofa-radio-android-phone-emulator-preview
+          path: artifacts/android-phone/*
+          if-no-files-found: warn
