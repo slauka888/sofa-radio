@@ -9,7 +9,20 @@ This is a future manual test plan. No real-device checks are implied by this doc
 - [ ] Confirm the QR URL is shown and the QR code is generated.
 - [ ] Confirm logs include `room_service.created`, `room.local_server_started`, `mdns.tv_service_registered` and `mdns.phone_discovery_started`.
 
-## 2. Background behavior
+## 2. TV dashboard and universal QR
+
+- [ ] Open the **Устройства** tab with the TV remote.
+- [ ] Confirm one QR is displayed and points to the GitHub Pages connection page.
+- [ ] Confirm the local LAN room URL is displayed separately as a manual fallback.
+- [ ] Connect an Android controller and confirm its platform/model label appears in the connected-device list.
+- [ ] Close the controller and confirm its name disappears while the connected count decreases.
+- [ ] Confirm mDNS-discovered app count is shown separately from active WebSocket clients.
+- [ ] Scan the QR from Android with the app installed and confirm the app opens.
+- [ ] Scan from Android without the app and confirm the browser falls back to the direct APK download.
+- [ ] Confirm Android still presents its normal unknown-app/install confirmation.
+- [ ] Confirm iPhone displays the current App Store/TestFlight availability message.
+
+## 3. Background behavior
 
 - [ ] Connect one phone controller and confirm it shows the TV as connected.
 - [ ] Start local audio playback.
