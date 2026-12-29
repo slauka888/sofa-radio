@@ -340,6 +340,9 @@ public final class PhoneControllerActivity extends Activity {
             case "command.next":
                 diagnostics.info("phone.controller_command_next");
                 break;
+            case "command.play_queue_item":
+                diagnostics.info("phone.controller_queue_item_selected");
+                break;
             case "upload.started":
                 diagnostics.info("phone.controller_upload_started");
                 break;

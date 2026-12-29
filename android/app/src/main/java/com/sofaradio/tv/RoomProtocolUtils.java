@@ -56,4 +56,8 @@ final class RoomProtocolUtils {
         return "play".equals(action) || "pause".equals(action) || "toggle".equals(action)
                 || "next".equals(action) || "previous".equals(action);
     }
+
+    static boolean isValidQueueIndex(int index) {
+        return index >= 0;
+    }
 }

@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
+import android.media.MediaMetadataRetriever;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
@@ -205,6 +206,9 @@ public final class RoomHostService extends Service {
                         else if ("next".equals(action)) nextTrack();
                         else if ("previous".equals(action)) previousTrack();
                     });
+                }
+                @Override public void onQueueItemSelected(int index) {
+                    mainHandler.post(() -> playQueueItem(index));
                 }
                 @Override public void onUploaded(File file) {
                     mainHandler.post(() -> addTrack(file, stripExtension(file.getName())));
@@ -403,10 +407,36 @@ public final class RoomHostService extends Service {
 
     public synchronized void addTrack(File file, String title) {
         if (file == null || !file.isFile()) return;
-        queue.add(new Track(java.util.UUID.randomUUID().toString(), title, file));
+        String displayTitle = resolveTrackTitle(file, title);
+        queue.add(new Track(java.util.UUID.randomUUID().toString(), displayTitle, file));
         diagnostics.info("queue.track_added");
         if (currentIndex < 0) currentIndex = 0;
         publishState();
+    }
+
+    private String resolveTrackTitle(File file, String fallbackTitle) {
+        String title = null;
+        String artist = null;
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(file.getAbsolutePath());
+            title = cleanMetadata(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE));
+            artist = cleanMetadata(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST));
+        } catch (RuntimeException ignored) {
+            // Not every file or container exposes embedded tags; keep the cleaned filename.
+        } finally {
+            try { retriever.release(); } catch (Exception ignored) { }
+        }
+        if (title != null && artist != null) return artist + " — " + title;
+        if (title != null) return title;
+        return cleanMetadata(fallbackTitle) == null ? "Без названия" : cleanMetadata(fallbackTitle);
+    }
+
+    private String cleanMetadata(String value) {
+        if (value == null) return null;
+        String cleaned = value.replaceAll("[\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim();
+        if (cleaned.isEmpty()) return null;
+        return cleaned.length() > 120 ? cleaned.substring(0, 120).trim() : cleaned;
     }
 
     private synchronized void restoreQueue() {
@@ -578,6 +608,16 @@ public final class RoomHostService extends Service {
         }
     }
 
+    public synchronized void playQueueItem(int index) {
+        if (index < 0 || index >= queue.size()) {
+            diagnostics.warn("queue.selection_out_of_range");
+            return;
+        }
+        if (index == currentIndex && isPlaying()) return;
+        diagnostics.info("playback.queue_item_selected");
+        playIndex(index);
+    }
+
     public synchronized void nextTrack() {
         if (queue.isEmpty()) return;
         diagnostics.info("playback.next_requested");
@@ -614,6 +654,7 @@ public final class RoomHostService extends Service {
                 JSONObject item = new JSONObject();
                 item.put("id", track.id);
                 item.put("title", track.title);
+                item.put("format", audioFormat(track.file));
                 tracks.put(item);
             }
             state.put("version", stateVersion);
@@ -701,6 +742,21 @@ public final class RoomHostService extends Service {
         ArrayList<String> result = new ArrayList<>();
         for (Track track : queue) result.add(track.title);
         return result;
+    }
+
+    public synchronized ArrayList<String> getQueueFormats() {
+        ArrayList<String> result = new ArrayList<>();
+        for (Track track : queue) result.add(audioFormat(track.file));
+        return result;
+    }
+
+    private String audioFormat(File file) {
+        if (file == null) return "AUDIO";
+        String name = file.getName();
+        int dot = name.lastIndexOf('.');
+        if (dot < 0 || dot == name.length() - 1) return "AUDIO";
+        String extension = name.substring(dot + 1).toUpperCase(java.util.Locale.ROOT);
+        return extension.matches("[A-Z0-9]{2,5}") ? extension : "AUDIO";
     }
 
     public synchronized JSONObject buildDiagnosticsSummary() {

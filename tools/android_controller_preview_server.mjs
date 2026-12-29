@@ -18,14 +18,14 @@ let state = {
   preparing: false,
   currentIndex: 2,
   queue: [
-    { title: 'Khruangbin — Friday Morning' },
-    { title: 'Men I Trust — Show Me How' },
-    { title: 'Tycho — A Walk' },
-    { title: 'Bonobo — Kerala' },
-    { title: 'Nujabes — Feather (feat. Cise Starr & Akin)' },
-    { title: 'Boards of Canada — Dayvan Cowboy' },
-    { title: 'Massive Attack — Teardrop' },
-    { title: 'Long Example Track Name That Must Wrap Without Breaking The Layout' }
+    { title: 'Khruangbin — Friday Morning', format: 'MP3' },
+    { title: 'Men I Trust — Show Me How', format: 'MP3' },
+    { title: 'Tycho — A Walk', format: 'MP3' },
+    { title: 'Bonobo — Kerala', format: 'MP3' },
+    { title: 'Nujabes — Feather (feat. Cise Starr & Akin)', format: 'MP3' },
+    { title: 'Boards of Canada — Dayvan Cowboy', format: 'MP3' },
+    { title: 'Massive Attack — Teardrop', format: 'MP3' },
+    { title: 'Long Example Track Name That Must Wrap Without Breaking The Layout', format: 'MP3' }
   ]
 };
 
@@ -88,6 +88,14 @@ websocketServer.on('connection', websocket => {
     if (message.action === 'previous' && state.queue.length) {
       state.currentIndex = (state.currentIndex + state.queue.length - 1) % state.queue.length;
       state.currentTrack = state.queue[state.currentIndex].title;
+      sendState(websocket);
+    }
+    if (message.action === 'play_index' && Number.isInteger(message.index)
+        && message.index >= 0 && message.index < state.queue.length) {
+      state.currentIndex = message.index;
+      state.currentTrack = state.queue[state.currentIndex].title;
+      state.playing = true;
+      state.playbackRequested = true;
       sendState(websocket);
     }
   });
