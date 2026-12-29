@@ -151,7 +151,7 @@ public final class RoomHostService extends Service {
                 : new Notification.Builder(this);
         builder.setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle("Sofa Radio — комната работает")
-                .setContentText("Локальная комната доступна устройствам в домашнем Wi-Fi")
+                .setContentText("Локальная комната доступна устройствам в домашней сети")
                 .setOngoing(true)
                 .setContentIntent(contentIntent)
                 .setCategory(Notification.CATEGORY_SERVICE)
