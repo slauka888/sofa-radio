@@ -74,6 +74,14 @@ public final class RoomProtocolUtilsTest {
     }
 
     @Test
+    public void onlyWifiAndEthernetAreTreatedAsLocalLanTransports() {
+        assertTrue(RoomProtocolUtils.isLocalLanTransport(true, false));
+        assertTrue(RoomProtocolUtils.isLocalLanTransport(false, true));
+        assertTrue(RoomProtocolUtils.isLocalLanTransport(true, true));
+        assertFalse(RoomProtocolUtils.isLocalLanTransport(false, false));
+    }
+
+    @Test
     public void onlyPlaybackTransportActionsAreAccepted() {
         assertTrue(RoomProtocolUtils.isTransportAction("play"));
         assertTrue(RoomProtocolUtils.isTransportAction("pause"));
