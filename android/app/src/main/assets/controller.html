@@ -338,13 +338,31 @@ button:focus-visible {
   scrollbar-color: #55546a transparent;
 }
 .track-row {
+  appearance: none;
+  -webkit-appearance: none;
   display: flex;
   align-items: center;
   gap: 11px;
+  width: 100%;
+  min-width: 0;
   min-height: 48px;
   padding: 8px 5px;
+  border: 0;
   border-bottom: 1px solid rgba(69, 67, 88, .55);
+  border-radius: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
+.track-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+.track-row:hover { background: rgba(255, 255, 255, .035); }
+.track-row.active { background: rgba(181, 243, 109, .055); }
 .track-row:last-child { border-bottom: 0; }
 .track-number {
   width: 22px;
@@ -508,15 +526,16 @@ button:focus-visible {
     message.hidden = !text;
   }
 
-  function send(action) {
+  function send(action, extra) {
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       setMessage('Телевизор сейчас недоступен. Пульт попробует подключиться снова.');
       return;
     }
-    socket.send(JSON.stringify({ action: action }));
+    socket.send(JSON.stringify(Object.assign({ action: action }, extra || {})));
     if (action === 'toggle') logDiagnosticEvent('command.toggle');
     else if (action === 'previous') logDiagnosticEvent('command.previous');
     else if (action === 'next') logDiagnosticEvent('command.next');
+    else if (action === 'play_index') logDiagnosticEvent('command.play_queue_item');
   }
 
   function pluralTracks(count) {
@@ -558,10 +577,15 @@ button:focus-visible {
     queueEmpty.hidden = items.length > 0;
     items.forEach(function (item, index) {
       const isCurrent = index === lastState.currentIndex;
-      const row = document.createElement('div');
+      const row = document.createElement('button');
+      row.type = 'button';
       row.className = 'track-row' + (isCurrent ? ' active' : '');
-      row.setAttribute('role', 'listitem');
+      row.setAttribute('aria-label', 'Воспроизвести трек ' + (index + 1) + ': ' +
+        (item && item.title ? item.title : 'Без названия'));
       if (isCurrent) row.setAttribute('aria-current', 'true');
+      row.addEventListener('click', function () {
+        send('play_index', { index: index });
+      });
 
       const number = document.createElement('span');
       number.className = 'track-number';
