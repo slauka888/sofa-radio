@@ -299,8 +299,15 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         actionRow.addView(diagnosticsButton, actionParams);
         actionRow.addView(updateButton, new LinearLayout.LayoutParams(0, dp(58), 1f));
         playerColumn.addView(actionRow);
-        overviewTab.setNextFocusDownId(add.getId());
-        add.setNextFocusUpId(overviewTab.getId());
+        overviewTab.setNextFocusDownId(previous.getId());
+        previous.setNextFocusUpId(overviewTab.getId());
+        previous.setNextFocusDownId(add.getId());
+        add.setNextFocusUpId(previous.getId());
+        play.setNextFocusDownId(diagnosticsButton.getId());
+        diagnosticsButton.setNextFocusUpId(play.getId());
+        next.setNextFocusUpId(overviewTab.getId());
+        next.setNextFocusDownId(updateButton.getId());
+        updateButton.setNextFocusUpId(next.getId());
 
         TextView privacy = text("Комната работает на телевизоре. Музыка и управление передаются только внутри домашней сети — без облачного сервера.",
                 12, Color.rgb(119, 132, 145));

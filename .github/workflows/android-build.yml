@@ -139,6 +139,18 @@ jobs:
             sleep 8
             adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.MainActivity'
             adb exec-out screencap -p > artifacts/android-tv/tv-overview.png
+            adb shell input keyevent KEYCODE_DPAD_DOWN
+            sleep 1
+            adb exec-out screencap -p > artifacts/android-tv/tv-focus-previous.png
+            adb shell input keyevent KEYCODE_DPAD_RIGHT
+            adb shell input keyevent KEYCODE_DPAD_RIGHT
+            sleep 1
+            adb exec-out screencap -p > artifacts/android-tv/tv-focus-next.png
+            adb shell input keyevent KEYCODE_DPAD_RIGHT
+            sleep 1
+            adb exec-out screencap -p > artifacts/android-tv/tv-focus-queue.png
+            adb shell input keyevent KEYCODE_DPAD_LEFT
+            adb shell input keyevent KEYCODE_DPAD_UP
             adb shell input keyevent KEYCODE_DPAD_RIGHT
             adb shell input keyevent KEYCODE_DPAD_CENTER
             sleep 2
