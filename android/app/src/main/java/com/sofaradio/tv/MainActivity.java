@@ -20,6 +20,7 @@ import android.os.IBinder;
 import android.provider.OpenableColumns;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -126,6 +127,32 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         // Keep the binding across temporary system activities such as the audio picker.
         // The started foreground service remains independent from this Activity either way.
         super.onStop();
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (roomService != null && event.getRepeatCount() == 0) {
+            switch (keyCode) {
+                case KeyEvent.KEYCODE_MEDIA_PLAY:
+                    roomService.startPlayback();
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                    roomService.pausePlayback();
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                    roomService.togglePlayback();
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_NEXT:
+                    roomService.nextTrack();
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                    roomService.previousTrack();
+                    return true;
+                default:
+                    break;
+            }
+        }
+        return super.onKeyDown(keyCode, event);
     }
 
     private void buildUi() {
