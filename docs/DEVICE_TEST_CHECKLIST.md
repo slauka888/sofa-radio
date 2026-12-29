@@ -13,7 +13,7 @@ This is a future manual test plan. No real-device checks are implied by this doc
 
 - [ ] On first launch, the **Обзор** tab is visibly focused.
 - [ ] Use only the physical TV remote: Up/Down/Left/Right moves the visible focus ring between controls.
-- [ ] Press OK/Select on **Добавить музыку**, **Играть / Пауза**, **Следующий трек** and diagnostics; each action is activated once.
+- [ ] Press OK/Select on **Добавить музыку**, **Играть / Пауза**, **Предыдущий трек**, **Следующий трек** and diagnostics; each action is activated once.
 - [ ] Use Left/Right to move between **Обзор** and **Устройства** tabs; the focused tab is visibly highlighted.
 - [ ] After changing tabs, focus remains on the selected tab and does not disappear into a hidden panel.
 - [ ] Use Back to leave the app when no in-app dialog is open; use Home to go to the TV launcher.
