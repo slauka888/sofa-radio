@@ -198,12 +198,19 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         DisplayMetrics displayMetrics = getResources().getDisplayMetrics();
         int screenWidthDp = Math.round(displayMetrics.widthPixels / displayMetrics.density);
         int screenHeightDp = Math.round(displayMetrics.heightPixels / displayMetrics.density);
-        int horizontalInsetDp = Math.max(18, Math.min(36, Math.round(screenWidthDp * 0.022f)));
-        int queueHeightDp = Math.max(250, Math.min(420, Math.round(screenHeightDp * 0.38f)));
+        boolean compactHeight = screenHeightDp <= 420;
+        int horizontalInsetDp = Math.max(compactHeight ? 12 : 18,
+                Math.min(compactHeight ? 24 : 36, Math.round(screenWidthDp * 0.022f)));
+        int queueHeightDp = compactHeight ? 212
+                : Math.max(250, Math.min(420, Math.round(screenHeightDp * 0.38f)));
+        int tabHeightDp = compactHeight ? 38 : 50;
+        int transportHeightDp = compactHeight ? 46 : 58;
+        int actionHeightDp = compactHeight ? 44 : 56;
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(horizontalInsetDp), dp(18), dp(horizontalInsetDp), dp(16));
+        root.setPadding(dp(horizontalInsetDp), dp(compactHeight ? 7 : 18),
+                dp(horizontalInsetDp), dp(compactHeight ? 8 : 16));
         root.setBackgroundColor(Color.rgb(10, 15, 21));
         scroll.addView(root);
 
@@ -215,11 +222,12 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         LinearLayout brandBlock = new LinearLayout(this);
         brandBlock.setOrientation(LinearLayout.VERTICAL);
-        TextView brand = text("SOFA RADIO", 28, Color.rgb(183, 239, 103));
+        TextView brand = text("SOFA RADIO", compactHeight ? 20 : 28, Color.rgb(183, 239, 103));
         brand.setTypeface(null, Typeface.BOLD);
         brand.setLetterSpacing(0.08f);
         brandBlock.addView(brand);
-        TextView brandSubtitle = text("LOCAL MUSIC ROOM  ·  TV HOST", 11, Color.rgb(137, 151, 164));
+        TextView brandSubtitle = text("LOCAL MUSIC ROOM  ·  TV HOST",
+                compactHeight ? 8 : 11, Color.rgb(137, 151, 164));
         brandSubtitle.setTypeface(null, Typeface.BOLD);
         brandSubtitle.setLetterSpacing(0.08f);
         brandBlock.addView(brandSubtitle);
@@ -227,21 +235,28 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         View headerSpacer = new View(this);
         header.addView(headerSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
-        statusView = text("Запускаем комнату…", 14, Color.rgb(207, 242, 163));
+        statusView = text("Запускаем комнату…", compactHeight ? 10 : 14,
+                Color.rgb(207, 242, 163));
         statusView.setTypeface(null, Typeface.BOLD);
         statusView.setMaxLines(2);
-        statusView.setMaxWidth(dp(560));
-        statusView.setPadding(dp(16), dp(10), dp(16), dp(10));
+        statusView.setMaxWidth(dp(compactHeight ? 300 : 560));
+        statusView.setPadding(dp(compactHeight ? 8 : 16), dp(compactHeight ? 5 : 10),
+                dp(compactHeight ? 8 : 16), dp(compactHeight ? 5 : 10));
         statusView.setBackground(pillBackground(Color.rgb(30, 43, 33), Color.rgb(67, 92, 57)));
         header.addView(statusView);
 
-        TextView intro = text("Музыка для общей комнаты", 29, Color.WHITE);
+        TextView intro = text("Музыка для общей комнаты",
+                compactHeight ? 19 : 29, Color.WHITE);
         intro.setTypeface(null, Typeface.BOLD);
-        intro.setPadding(0, dp(18), 0, dp(4));
+        intro.setMaxLines(1);
+        intro.setEllipsize(TextUtils.TruncateAt.END);
+        intro.setPadding(0, dp(compactHeight ? 7 : 18), 0, dp(2));
         root.addView(intro);
         TextView introHint = text("Управляй воспроизведением на телевизоре и подключай телефоны в домашней сети.",
-                15, Color.rgb(147, 160, 173));
-        introHint.setPadding(0, 0, 0, dp(14));
+                compactHeight ? 10 : 15, Color.rgb(147, 160, 173));
+        introHint.setMaxLines(compactHeight ? 1 : 2);
+        introHint.setEllipsize(TextUtils.TruncateAt.END);
+        introHint.setPadding(0, 0, 0, dp(compactHeight ? 6 : 14));
         root.addView(introHint);
 
         LinearLayout tabs = new LinearLayout(this);
@@ -249,10 +264,10 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         tabs.setPadding(0, 0, 0, dp(14));
         overviewTab = button("Обзор", false);
         devicesTab = button("Устройства", false);
-        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(0, dp(50), 1f);
-        tabParams.setMargins(0, 0, dp(10), 0);
+        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(0, dp(tabHeightDp), 1f);
+        tabParams.setMargins(0, 0, dp(compactHeight ? 6 : 10), 0);
         tabs.addView(overviewTab, tabParams);
-        tabs.addView(devicesTab, new LinearLayout.LayoutParams(0, dp(50), 1f));
+        tabs.addView(devicesTab, new LinearLayout.LayoutParams(0, dp(tabHeightDp), 1f));
         root.addView(tabs);
 
         overviewPanel = new LinearLayout(this);
@@ -273,17 +288,20 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         dashboardRow.addView(playerColumn, playerColumnParams);
 
         LinearLayout playerCard = card();
-        TextView nowLabel = text("СЕЙЧАС ИГРАЕТ", 12, Color.rgb(173, 190, 165));
+        if (compactHeight) playerCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+        TextView nowLabel = text("СЕЙЧАС ИГРАЕТ", compactHeight ? 9 : 12,
+                Color.rgb(173, 190, 165));
         nowLabel.setTypeface(null, Typeface.BOLD);
         nowLabel.setLetterSpacing(0.12f);
         playerCard.addView(nowLabel);
-        nowPlayingView = text("Ничего не выбрано", 29, Color.WHITE);
+        nowPlayingView = text("Ничего не выбрано", compactHeight ? 20 : 29, Color.WHITE);
         nowPlayingView.setTypeface(null, Typeface.BOLD);
-        nowPlayingView.setPadding(0, dp(8), 0, dp(2));
+        nowPlayingView.setPadding(0, dp(compactHeight ? 4 : 8), 0, dp(2));
         nowPlayingView.setMaxLines(2);
         playerCard.addView(nowPlayingView);
-        playbackStateView = text("Комната готова к воспроизведению", 14, Color.rgb(167, 184, 193));
-        playbackStateView.setPadding(0, 0, 0, dp(16));
+        playbackStateView = text("Комната готова к воспроизведению",
+                compactHeight ? 11 : 14, Color.rgb(167, 184, 193));
+        playbackStateView.setPadding(0, 0, 0, dp(compactHeight ? 7 : 16));
         playerCard.addView(playbackStateView);
 
         LinearLayout transport = new LinearLayout(this);
@@ -297,13 +315,15 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         nextTrackButton = next;
         next.setContentDescription("Следующий трек");
         next.setOnClickListener(v -> { if (roomService != null) roomService.nextTrack(); });
-        LinearLayout.LayoutParams transportParams = new LinearLayout.LayoutParams(0, dp(58), 1f);
-        transportParams.setMargins(0, 0, dp(10), 0);
+        LinearLayout.LayoutParams transportParams = new LinearLayout.LayoutParams(0,
+                dp(transportHeightDp), 1f);
+        transportParams.setMargins(0, 0, dp(compactHeight ? 5 : 10), 0);
         transport.addView(previous, transportParams);
-        LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(0, dp(58), 1.2f);
-        playParams.setMargins(0, 0, dp(10), 0);
+        LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(0,
+                dp(transportHeightDp), 1.2f);
+        playParams.setMargins(0, 0, dp(compactHeight ? 5 : 10), 0);
         transport.addView(play, playParams);
-        transport.addView(next, new LinearLayout.LayoutParams(0, dp(58), 1f));
+        transport.addView(next, new LinearLayout.LayoutParams(0, dp(transportHeightDp), 1f));
         playerCard.addView(transport);
         playerColumn.addView(playerCard);
 
@@ -321,14 +341,14 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         LinearLayout actionRow = new LinearLayout(this);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionRow.setPadding(0, dp(12), 0, dp(4));
+        actionRow.setPadding(0, dp(compactHeight ? 6 : 12), 0, dp(2));
         Button add = button("＋  Музыка", true);
         add.setContentDescription("Добавить музыку");
         add.setOnClickListener(v -> openAudioPicker());
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(56), 1f);
-        actionParams.setMargins(0, 0, dp(8), 0);
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(actionHeightDp), 1f);
+        actionParams.setMargins(0, 0, dp(6), 0);
         actionRow.addView(add, actionParams);
-        actionRow.addView(visualizerButton, new LinearLayout.LayoutParams(0, dp(56), 1f));
+        actionRow.addView(visualizerButton, new LinearLayout.LayoutParams(0, dp(actionHeightDp), 1f));
         playerColumn.addView(actionRow);
 
         overviewTab.setNextFocusDownId(previous.getId());
@@ -342,14 +362,17 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         TextView privacy = text("Только домашняя сеть  ·  без облачного сервера",
                 12, Color.rgb(119, 132, 145));
-        privacy.setPadding(dp(2), dp(10), dp(2), 0);
-        playerColumn.addView(privacy);
+        privacy.setTextSize(compactHeight ? 0 : 12);
+        privacy.setPadding(dp(2), dp(compactHeight ? 2 : 10), dp(2), 0);
+        if (!compactHeight) playerColumn.addView(privacy);
 
         LinearLayout queueCard = card();
+        if (compactHeight) queueCard.setPadding(dp(10), dp(10), dp(10), dp(10));
         LinearLayout.LayoutParams queueCardParams = new LinearLayout.LayoutParams(0,
                 dp(queueHeightDp), 0.85f);
         dashboardRow.addView(queueCard, queueCardParams);
-        TextView queueTitle = text("ОЧЕРЕДЬ ВОСПРОИЗВЕДЕНИЯ", 12, Color.rgb(173, 190, 165));
+        TextView queueTitle = text("ОЧЕРЕДЬ ВОСПРОИЗВЕДЕНИЯ",
+                compactHeight ? 9 : 12, Color.rgb(173, 190, 165));
         queueTitle.setTypeface(null, Typeface.BOLD);
         queueTitle.setLetterSpacing(0.12f);
         queueCard.addView(queueTitle);
@@ -644,13 +667,13 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
             track.setTag(index);
             track.setActivated(current);
             track.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-            track.setTextSize(14);
+            track.setTextSize(compactHeight ? 11 : 14);
             track.setMaxLines(2);
             track.setContentDescription("Воспроизвести трек " + (i + 1) + ": " + titles.get(i));
             track.setOnClickListener(v -> service.playQueueItem(index));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
-            params.setMargins(0, 0, 0, dp(6));
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(compactHeight ? 46 : 56));
+            params.setMargins(0, 0, 0, dp(compactHeight ? 3 : 6));
             queueList.addView(track, params);
             if (index == 0 && nextTrackButton != null) {
                 nextTrackButton.setNextFocusRightId(track.getId());
