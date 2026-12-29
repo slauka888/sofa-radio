@@ -51,7 +51,7 @@ a.secondary{color:var(--accent);text-decoration:underline}
   const isApple=/iPhone|iPad|iPod/i.test(navigator.userAgent||'');
   if(isAndroid){
     status.textContent='Проверяем, опубликован ли установщик…';
-    description.textContent='Установленное приложение откроется напрямую после проверки домена Android. Если приложения нет, страница скачает APK после публикации первого релиза.';
+    description.textContent='Установленное приложение откроется напрямую после проверки домена Android. Если приложения нет, страница скачает APK после публикации актуального подписанного релиза.';
     fetch('https://api.github.com/repos/slauka888/sofa-radio/releases/latest',{
       headers:{'Accept':'application/vnd.github+json'}
     }).then(function(response){
@@ -67,7 +67,7 @@ a.secondary{color:var(--accent);text-decoration:underline}
       window.location.replace(apkUrl);
     }).catch(function(){
       status.textContent='Публичный APK ещё не опубликован';
-      description.textContent='Установочный файл появится здесь после настройки постоянной подписи и публикации релиза v0.3.0.';
+      description.textContent='Установочный файл появится здесь после публикации актуального подписанного релиза.';
       document.getElementById('download').hidden=true;
     });
   }else if(isApple){
