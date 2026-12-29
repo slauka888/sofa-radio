@@ -140,9 +140,15 @@ public final class PhoneControllerActivity extends Activity {
         actions.setPadding(0, dp(14), 0, dp(4));
 
         Button retry = phoneButton("Найти телевизор", true);
-        retry.setOnClickListener(v -> restartDiscovery());
+        retry.setOnClickListener(v -> {
+            diagnostics.info("phone.discovery_retry_requested");
+            restartDiscovery();
+        });
         Button diagnosticsButton = phoneButton("Диагностика на ПК", false);
-        diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
+        diagnosticsButton.setOnClickListener(v -> {
+            diagnostics.info("phone.diagnostics_discovery_requested");
+            discoverDiagnosticsReceiver();
+        });
 
         LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(
                 0, dp(54), 1f);
@@ -159,7 +165,10 @@ public final class PhoneControllerActivity extends Activity {
         updateButton.setGravity(android.view.Gravity.CENTER);
         updateButton.setMinHeight(dp(48));
         updateButton.setPadding(dp(8), dp(8), dp(8), dp(8));
-        updateButton.setOnClickListener(v -> appUpdateHelper.checkForUpdates());
+        updateButton.setOnClickListener(v -> {
+            diagnostics.info("phone.update_check_requested");
+            appUpdateHelper.checkForUpdates();
+        });
         onboardingPanel.addView(updateButton, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
 
@@ -216,6 +225,7 @@ public final class PhoneControllerActivity extends Activity {
             }
 
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                diagnostics.info("phone.controller_file_picker_opened");
                 if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
                 fileChooserCallback = callback;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -706,6 +716,7 @@ public final class PhoneControllerActivity extends Activity {
         return summary;
     }
     private void sendDiagnosticsToPc(DiagnosticsReceiverDiscovery.Receiver receiver) {
+        diagnostics.info("phone.diagnostics_upload_confirmed");
         if (statusView != null) statusView.setText(R.string.diagnostics_preparing);
         JSONObject summary = buildPhoneDiagnosticsSummary();
         diagnosticExecutor.execute(() -> {
