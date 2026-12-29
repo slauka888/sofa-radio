@@ -6,6 +6,8 @@ from __future__ import annotations
 import io
 import ipaddress
 import json
+import os
+import platform
 import secrets
 import socket
 import threading
@@ -17,6 +19,8 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 PORT = 8790
+DISCOVERY_PORT = 8791
+DISCOVERY_SERVICE = "sofa-radio-diagnostics-v1"
 MAX_UPLOAD = 20 * 1024 * 1024
 SAVE_DIR = Path.home() / "SofaRadioDiagnostics"
 
@@ -52,6 +56,9 @@ class ReceiverState:
                 pass
         self.server: ThreadingHTTPServer | None = None
         self.thread: threading.Thread | None = None
+        self.discovery_socket: socket.socket | None = None
+        self.discovery_thread: threading.Thread | None = None
+        self.discovery_stop = threading.Event()
         self.on_saved = lambda path: None
         self.on_error = lambda text: None
 
@@ -133,12 +140,84 @@ class ReceiverState:
                 state.on_saved(target)
                 self.send_json(200, {"ok": True, "saved": target.name, "device": summary.get("device_model", "Android TV")})
 
-        self.server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-        self.server.daemon_threads = True
-        self.thread = threading.Thread(target=self.server.serve_forever, name="SofaRadioReceiver", daemon=True)
+        discovery = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            discovery.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            discovery.bind(("", DISCOVERY_PORT))
+            discovery.settimeout(0.5)
+            server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+        except Exception:
+            discovery.close()
+            raise
+
+        server.daemon_threads = True
+        self.server = server
+        self.thread = threading.Thread(target=server.serve_forever, name="SofaRadioReceiver", daemon=True)
+        self.discovery_socket = discovery
+        self.discovery_stop.clear()
+        self.discovery_thread = threading.Thread(
+            target=self._serve_discovery, name="SofaRadioDiscovery", daemon=True
+        )
         self.thread.start()
+        self.discovery_thread.start()
+
+    def _serve_discovery(self) -> None:
+        discovery = self.discovery_socket
+        if discovery is None:
+            return
+        while not self.discovery_stop.is_set():
+            try:
+                packet, sender = discovery.recvfrom(2048)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+
+            try:
+                remote = ipaddress.ip_address(sender[0].split("%")[0])
+                if not (remote.is_private or remote.is_loopback or remote.is_link_local):
+                    continue
+                request = json.loads(packet.decode("utf-8"))
+                if (
+                    request.get("service") != DISCOVERY_SERVICE
+                    or request.get("action") != "discover"
+                    or request.get("version") != 1
+                ):
+                    continue
+                nonce = request.get("nonce")
+                if not isinstance(nonce, str) or not (8 <= len(nonce) <= 64):
+                    continue
+                server_port = self.server.server_address[1] if self.server else PORT
+                computer_name = os.environ.get("COMPUTERNAME") or socket.gethostname()
+                response = {
+                    "service": DISCOVERY_SERVICE,
+                    "action": "found",
+                    "version": 1,
+                    "nonce": nonce,
+                    "name": computer_name[:64] or "Компьютер",
+                    "platform": platform.system()[:24],
+                    "port": server_port,
+                    "pin": self.pin,
+                }
+                discovery.sendto(
+                    json.dumps(response, ensure_ascii=False).encode("utf-8"),
+                    sender,
+                )
+            except (UnicodeDecodeError, json.JSONDecodeError, AttributeError, OSError, ValueError):
+                continue
 
     def stop(self) -> None:
+        self.discovery_stop.set()
+        discovery, self.discovery_socket = self.discovery_socket, None
+        if discovery:
+            try:
+                discovery.close()
+            except OSError:
+                pass
+        if self.discovery_thread:
+            self.discovery_thread.join(timeout=2)
+        self.discovery_thread = None
+
         if self.server:
             server, self.server = self.server, None
             server.shutdown()
@@ -162,37 +241,46 @@ class App:
         wrap = ttk.Frame(root, padding=22)
         wrap.pack(fill="both", expand=True)
         ttk.Label(wrap, text="SOFA RADIO", font=("Segoe UI", 19, "bold")).pack(anchor="w")
-        ttk.Label(wrap, text="Локальный приёмник диагностических ZIP-файлов", font=("Segoe UI", 11)).pack(anchor="w", pady=(2, 18))
-        ttk.Label(wrap, text="1. Нажми «Запустить приёмник». Разреши доступ только для частной сети Wi-Fi в Windows Firewall.").pack(anchor="w", pady=3)
-        ttk.Label(wrap, text="2. На телевизоре выбери «Отправить диагностику на ПК» и введи адрес и код ниже.").pack(anchor="w", pady=3)
-        self.addresses = ttk.Label(wrap, text="Адреса локальной сети: " + (", ".join(local_ipv4_addresses()) or "не найдены"), wraplength=560)
-        self.addresses.pack(anchor="w", pady=(12, 6))
-        self.pin_label = ttk.Label(wrap, text="Код сопряжения: " + self.receiver.pin, font=("Segoe UI", 17, "bold"))
-        self.pin_label.pack(anchor="w", pady=5)
-        self.port_label = ttk.Label(wrap, text=f"Порт: {PORT}  ·  Получение только из локальной сети  ·  Без интернета")
-        self.port_label.pack(anchor="w", pady=5)
+        ttk.Label(wrap, text="Приём диагностических файлов по домашней сети", font=("Segoe UI", 11)).pack(anchor="w", pady=(2, 22))
+
+        ttk.Label(wrap, text="Как это работает", font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 6))
+        ttk.Label(
+            wrap,
+            text="1. Нажми «Запустить приёмник» на этом компьютере.\n"
+                 "2. На телевизоре или телефоне нажми «Отправить диагностику на ПК».\n"
+                 "3. Выбери найденный компьютер — адрес и код вводить не нужно.",
+            justify="left",
+            wraplength=560,
+        ).pack(anchor="w", pady=3)
+
+        ttk.Label(
+            wrap,
+            text="Разреши доступ для частной домашней сети, если Windows Firewall спросит. "
+                 "Поиск и передача работают только внутри локальной сети.",
+            wraplength=560,
+        ).pack(anchor="w", pady=(14, 8))
+
         buttons = ttk.Frame(wrap)
         buttons.pack(anchor="w", pady=12)
         self.start_button = ttk.Button(buttons, text="Запустить приёмник", command=self.start)
         self.start_button.pack(side="left", padx=(0, 8))
         ttk.Button(buttons, text="Открыть папку", command=self.open_folder).pack(side="left")
+
         ttk.Label(wrap, text=f"Папка сохранения: {SAVE_DIR}", wraplength=560).pack(anchor="w", pady=5)
         self.status = ttk.Label(wrap, text="Приёмник остановлен.")
         self.status.pack(anchor="w", pady=(16, 4))
-        ttk.Label(wrap, text="Затем прикрепи полученный ZIP в разговоре с ChatGPT. В архиве нет аудиофайлов, названий треков, IP-адресов или кода комнаты.", wraplength=560).pack(anchor="w", pady=(12, 0))
-        self.root.after(1000, self.refresh_addresses)
-
-    def refresh_addresses(self) -> None:
-        if not self.receiver.server:
-            addresses = local_ipv4_addresses()
-            self.addresses.config(text="Адреса локальной сети: " + (", ".join(addresses) or "не найдены"))
-        self.root.after(5000, self.refresh_addresses)
+        ttk.Label(
+            wrap,
+            text="ZIP содержит только технические события и сведения об устройстве. "
+                 "В нём нет музыки, названий треков или кода музыкальной комнаты.",
+            wraplength=560,
+        ).pack(anchor="w", pady=(12, 0))
 
     def start(self) -> None:
         try:
             self.receiver.start()
             self.start_button.config(text="Приёмник запущен", state="disabled")
-            self.set_status("Ожидаю ZIP от Sofa Radio TV по локальному Wi-Fi…")
+            self.set_status("Компьютер виден в домашней сети. Ожидаю запрос на отправку диагностики…")
         except OSError as exc:
             messagebox.showerror("Не удалось запустить приёмник", str(exc))
 
