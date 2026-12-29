@@ -217,7 +217,10 @@ public final class RoomHostService extends Service {
                     });
                 }
             }, diagnostics);
-            server.start(5000, false);
+            // The socket read timeout must exceed the heartbeat period. Without server
+            // Ping/Pong frames NanoWSD disconnects idle browsers after five seconds.
+            server.start(45000, false);
+            server.startHeartbeat();
             status = "Локальный сервер запущен; ожидаем домашнюю сеть";
             diagnostics.info("room.local_server_started");
         } catch (Exception error) {
