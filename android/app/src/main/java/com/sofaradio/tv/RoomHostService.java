@@ -561,10 +561,4 @@ public final class RoomHostService extends Service {
         super.onDestroy();
     }
 
-    @Override
-    public void onTaskRemoved(Intent rootIntent, int startId) {
-        // Kept as a started foreground service; no stopSelf() here.
-        diagnostics.info("room_service.task_removed_callback");
-        super.onTaskRemoved(rootIntent);
-    }
 }
