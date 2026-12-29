@@ -179,11 +179,111 @@ jobs:
             mkdir -p artifacts/android-tv
             test -s artifacts/apk/app-debug.apk
             adb install -r artifacts/apk/app-debug.apk
+
+            # Seed a small, valid local queue so screenshots show real selectable rows.
+            python3 - <<'PY'
+            import json, math, os, struct, wave
+            root = os.environ["RUNNER_TEMP"]
+            wav_path = os.path.join(root, "sofa-radio-preview-tone.wav")
+            with wave.open(wav_path, "wb") as audio:
+                audio.setnchannels(1)
+                audio.setsampwidth(2)
+                audio.setframerate(22050)
+                frames = bytearray()
+                for sample in range(22050):
+                    value = int(5000 * math.sin(2 * math.pi * 440 * sample / 22050))
+                    frames.extend(struct.pack("<h", value))
+                audio.writeframes(bytes(frames))
+            titles = [
+                "Khruangbin — Friday Morning",
+                "Men I Trust — Show Me How",
+                "Tycho — A Walk",
+                "Bonobo — Kerala",
+                "Nujabes — Feather"
+            ]
+            queue = {"currentIndex": 0, "queue": []}
+            for index, title in enumerate(titles, 1):
+                path = f"/data/user/0/com.sofaradio.tv/files/music/preview-tone-{index}.wav"
+                queue["queue"].append({"id": f"ci-preview-{index}", "title": title, "path": path})
+            with open(os.path.join(root, "sofa-radio-preview-queue.json"), "w", encoding="utf-8") as stream:
+                json.dump(queue, stream, ensure_ascii=False)
+            PY
+            adb shell run-as com.sofaradio.tv mkdir -p files/music
+            for index in 1 2 3 4 5; do
+              adb shell run-as com.sofaradio.tv sh -c "cat > files/music/preview-tone-$index.wav" < "$RUNNER_TEMP/sofa-radio-preview-tone.wav"
+            done
+            adb shell run-as com.sofaradio.tv sh -c 'cat > files/room-queue.json' < "$RUNNER_TEMP/sofa-radio-preview-queue.json"
+
             adb shell am force-stop com.sofaradio.tv
             adb shell am start -W -n com.sofaradio.tv/.MainActivity
             sleep 8
             adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.MainActivity'
             adb exec-out screencap -p > artifacts/android-tv/tv-overview.png
+
+            # Check the same TV layout at 720p, then return to 1080p.
+            adb shell wm size 1280x720
+            adb shell am force-stop com.sofaradio.tv
+            adb shell am start -W -n com.sofaradio.tv/.MainActivity
+            sleep 6
+            adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.MainActivity'
+            adb exec-out screencap -p > artifacts/android-tv/tv-overview-720p.png
+            adb shell uiautomator dump /sdcard/sofa-window.xml >/dev/null
+            python3 - <<'PY'
+            import re, subprocess, xml.etree.ElementTree as ET
+            raw = subprocess.check_output(["adb", "shell", "cat", "/sdcard/sofa-window.xml"], text=True)
+            root = ET.fromstring(raw)
+            size = subprocess.check_output(["adb", "shell", "wm", "size"], text=True)
+            match = re.search(r"(\d+)x(\d+)", size)
+            assert match, size
+            width, height = map(int, match.groups())
+            outside = []
+            for node in root.iter("node"):
+                if node.attrib.get("class") != "android.widget.Button":
+                    continue
+                bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+                if not bounds:
+                    continue
+                left, top, right, bottom = map(int, bounds.groups())
+                if left < 0 or top < 0 or right > width or bottom > height:
+                    outside.append((node.attrib.get("text"), (left, top, right, bottom)))
+            assert not outside, f"TV buttons extend beyond 720p screen {width}x{height}: {outside}"
+            PY
+
+            adb shell wm size 1920x1080
+            adb shell am force-stop com.sofaradio.tv
+            adb shell am start -W -n com.sofaradio.tv/.MainActivity
+            sleep 6
+            adb exec-out screencap -p > artifacts/android-tv/tv-overview-1080p-final.png
+            adb shell uiautomator dump /sdcard/sofa-window.xml >/dev/null
+            python3 - <<'PY'
+            import re, subprocess, xml.etree.ElementTree as ET
+            raw = subprocess.check_output(["adb", "shell", "cat", "/sdcard/sofa-window.xml"], text=True)
+            root = ET.fromstring(raw)
+            size = subprocess.check_output(["adb", "shell", "wm", "size"], text=True)
+            match = re.search(r"(\d+)x(\d+)", size)
+            assert match, size
+            width, height = map(int, match.groups())
+            buttons = [node for node in root.iter("node") if node.attrib.get("class") == "android.widget.Button"]
+            names = [node.attrib.get("text", "") for node in buttons]
+            assert any("Khruangbin" in name for name in names), f"Queue is not visible as selectable buttons: {names}"
+            outside = []
+            for node in buttons:
+                bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+                if not bounds:
+                    continue
+                left, top, right, bottom = map(int, bounds.groups())
+                if left < 0 or top < 0 or right > width or bottom > height:
+                    outside.append((node.attrib.get("text"), (left, top, right, bottom)))
+            assert not outside, f"TV buttons extend beyond 1080p screen {width}x{height}: {outside}"
+            PY
+            adb exec-out screencap -p > artifacts/android-tv/tv-queue-visible.png
+
+            # Select a real queue row via the TV screen and verify the service handled it.
+            adb shell input tap 1100 420
+            sleep 3
+            adb shell run-as com.sofaradio.tv sh -c "grep -q 'playback.queue_item_selected' files/diagnostics/events.jsonl"
+            adb exec-out screencap -p > artifacts/android-tv/tv-queue-selected.png
+
             adb shell input keyevent KEYCODE_DPAD_DOWN
             sleep 1
             adb exec-out screencap -p > artifacts/android-tv/tv-focus-previous.png
@@ -194,24 +294,31 @@ jobs:
             adb shell input keyevent KEYCODE_DPAD_RIGHT
             sleep 1
             adb exec-out screencap -p > artifacts/android-tv/tv-focus-queue.png
+
             adb shell input keyevent KEYCODE_DPAD_LEFT
             adb shell input keyevent KEYCODE_DPAD_UP
             adb shell input keyevent KEYCODE_DPAD_RIGHT
             adb shell input keyevent KEYCODE_DPAD_CENTER
             sleep 2
             adb exec-out screencap -p > artifacts/android-tv/tv-devices.png
+
             adb shell pm grant com.sofaradio.tv android.permission.RECORD_AUDIO
             # Open the visualizer through the real TV UI; the Activity is intentionally not exported.
             adb shell input keyevent KEYCODE_BACK
             sleep 1
             adb shell uiautomator dump /sdcard/sofa-window.xml >/dev/null
             python3 -c 'import re, subprocess; xml = subprocess.check_output(["adb", "shell", "cat", "/sdcard/sofa-window.xml"], text=True); pattern = "text=" + chr(34) + "Визуализатор" + chr(34) + "[^>]*bounds=" + chr(34) + r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]" + chr(34); match = re.search(pattern, xml); assert match, "Visualizer button not found in TV UI hierarchy"; left, top, right, bottom = map(int, match.groups()); x = (left + right) // 2; y = (top + bottom) // 2; print(f"Opening visualizer button at {x},{y}"); subprocess.check_call(["adb", "shell", "input", "tap", str(x), str(y)])'
-            sleep 3
+            sleep 4
             adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.VisualizerActivity'
             adb exec-out screencap -p > artifacts/android-tv/tv-visualizer.png
+            adb shell run-as com.sofaradio.tv sh -c "grep -E 'visualizer\\.(capture_attached|fft_signal_received|no_fft_signal|capture_attach_failed|permission_denied)' files/diagnostics/events.jsonl" > artifacts/android-tv/visualizer-diagnostics.txt || true
             adb shell input keyevent KEYCODE_BACK
             sleep 1
             test -s artifacts/android-tv/tv-overview.png
+            test -s artifacts/android-tv/tv-overview-720p.png
+            test -s artifacts/android-tv/tv-overview-1080p-final.png
+            test -s artifacts/android-tv/tv-queue-visible.png
+            test -s artifacts/android-tv/tv-queue-selected.png
             test -s artifacts/android-tv/tv-devices.png
             test -s artifacts/android-tv/tv-visualizer.png
       - name: Upload Android TV emulator screenshots
