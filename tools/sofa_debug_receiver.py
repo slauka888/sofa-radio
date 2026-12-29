@@ -22,10 +22,12 @@ SAVE_DIR = Path.home() / "SofaRadioDiagnostics"
 
 
 def local_ipv4_addresses() -> list[str]:
+    # UDP connect selects a local route/interface; it sends no UDP packet and performs no DNS lookup.
     values: set[str] = set()
     try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET, socket.SOCK_STREAM):
-            address = info[4][0]
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("192.0.2.1", 9))  # TEST-NET address; no datagram is sent.
+            address = probe.getsockname()[0]
             ip = ipaddress.ip_address(address)
             if not ip.is_loopback and ip.is_private:
                 values.add(address)
@@ -116,13 +118,16 @@ class ReceiverState:
                             self.send_json(400, {"ok": False, "error": "Required diagnostics files are missing"})
                             return
                         summary = json.loads(archive.read("diagnostics.json").decode("utf-8"))
-                        archive.testzip()
+                        bad_member = archive.testzip()
+                        if bad_member is not None:
+                            self.send_json(400, {"ok": False, "error": "ZIP contains a corrupted member"})
+                            return
                 except Exception:
                     self.send_json(400, {"ok": False, "error": "ZIP validation failed"})
                     return
 
                 SAVE_DIR.mkdir(parents=True, exist_ok=True)
-                stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+                stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
                 target = SAVE_DIR / f"sofa-radio-diagnostics-{stamp}.zip"
                 target.write_bytes(data)
                 state.on_saved(target)
@@ -136,8 +141,10 @@ class ReceiverState:
     def stop(self) -> None:
         if self.server:
             server, self.server = self.server, None
-            threading.Thread(target=server.shutdown, daemon=True).start()
-            threading.Thread(target=server.server_close, daemon=True).start()
+            server.shutdown()
+            server.server_close()
+            if self.thread:
+                self.thread.join(timeout=2)
         self.thread = None
 
 
