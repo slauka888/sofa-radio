@@ -475,6 +475,7 @@ button:focus-visible {
   let lastState = null;
   let retryDelay = 1000;
   let queueOpen = false;
+  let queueSwipeHandled = false;
 
   const playMarkup = '<path d="M8 5.5v13l10-6.5-10-6.5Z"></path>';
   const pauseMarkup = '<path d="M7 5h4v14H7zM15 5h4v14h-4z"></path>';
@@ -623,6 +624,10 @@ button:focus-visible {
   });
 
   queueToggle.addEventListener('click', function () {
+    if (queueSwipeHandled) {
+      queueSwipeHandled = false;
+      return;
+    }
     setQueueOpen(!queueOpen);
   });
   queueToggle.addEventListener('pointerdown', function (event) {
@@ -631,8 +636,13 @@ button:focus-visible {
   queueToggle.addEventListener('pointerup', function (event) {
     const startY = Number(queueToggle.dataset.startY || event.clientY);
     const delta = event.clientY - startY;
-    if (delta < -35) setQueueOpen(true);
-    if (delta > 35) setQueueOpen(false);
+    if (Math.abs(delta) > 35) {
+      queueSwipeHandled = true;
+      setQueueOpen(delta < 0);
+    }
+  });
+  queueToggle.addEventListener('pointercancel', function () {
+    queueToggle.dataset.startY = '';
   });
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && queueOpen) setQueueOpen(false);
