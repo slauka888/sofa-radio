@@ -346,6 +346,21 @@ class GitHubDiagnosticsSync:
         if full_name.lower() != self.repo_full_name.lower():
             raise GitHubSyncError("Назначение загрузки изменилось; файл не отправлен.")
         branch = repository.get("default_branch") or "main"
+        repository_readme = (
+            "# Sofa Radio diagnostics\\n\\n"
+            "Private technical diagnostics exported from Sofa Radio TV and Android phone.\\n\\n"
+            "The newest readable report is in [latest.md](latest.md).\\n\\n"
+            "Each upload stores diagnostics.json and event logs as readable text under "
+            "`diagnostics/`, plus the original ZIP under `archives/`.\\n\\n"
+            "Do not change this repository to public.\\n"
+        )
+        self._put_repository_file(
+            token,
+            branch,
+            "README.md",
+            repository_readme.encode("utf-8"),
+            "Document private Sofa Radio diagnostics repository",
+        )
 
         batch_id = archive_path.stem
         prefix = "sofa-radio-diagnostics-"
