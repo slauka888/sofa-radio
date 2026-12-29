@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
@@ -136,7 +137,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         scroll.addView(root);
 
         TextView brand = text("SOFA RADIO TV", 28, Color.rgb(181, 243, 109));
-        brand.setTypeface(null, 1);
+        brand.setTypeface(null, Typeface.BOLD);
         root.addView(brand);
 
         TextView intro = text("Локальная музыкальная комната", 22, Color.WHITE);
