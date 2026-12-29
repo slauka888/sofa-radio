@@ -375,7 +375,7 @@ public final class PhoneControllerActivity extends Activity {
     }
 
     private boolean isPrivateIpv4(String value) {
-        String[] parts = value.split("\\\\.");
+        String[] parts = value.split("\\.");
         if (parts.length != 4) return false;
         int[] octets = new int[4];
         try {
