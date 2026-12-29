@@ -246,7 +246,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         devicesPanel.addView(deviceSummaryView);
 
         TextView connectedTitle = text("Сейчас в комнате", 20, Color.rgb(181, 243, 109));
-        connectedTitle.setTypeface(null, 1);
+        connectedTitle.setTypeface(null, Typeface.BOLD);
         devicesPanel.addView(connectedTitle);
 
         connectedDevicesView = text("Пока нет подключённых устройств.", 16, Color.LTGRAY);
@@ -254,7 +254,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         devicesPanel.addView(connectedDevicesView);
 
         TextView qrTitle = text("Подключить устройство", 20, Color.rgb(181, 243, 109));
-        qrTitle.setTypeface(null, 1);
+        qrTitle.setTypeface(null, Typeface.BOLD);
         devicesPanel.addView(qrTitle);
 
         TextView qrHint = text("Один QR-код для всех: после подтверждения домена установленное приложение откроется напрямую, а без приложения начнётся скачивание APK.", 14, Color.WHITE);
