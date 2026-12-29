@@ -199,6 +199,9 @@ public final class PhoneControllerActivity extends Activity {
                         }
                         String token = new String(tokenBytes, StandardCharsets.UTF_8);
                         String host = resolved.getHost().getHostAddress();
+                        if (host.indexOf(':') >= 0) {
+                            host = "[" + host.replace("%", "%25") + "]";
+                        }
                         String url = "http://" + host + ":" + resolved.getPort()
                                 + "/?token=" + Uri.encode(token);
                         openRoom(url, currentServiceName);
