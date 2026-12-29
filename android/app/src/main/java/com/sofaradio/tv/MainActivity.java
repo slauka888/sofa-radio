@@ -322,6 +322,16 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         queueScroll.setFillViewport(false);
         queueScroll.setVerticalScrollBarEnabled(true);
         queueScroll.setClipToPadding(false);
+        queueScroll.setFocusable(true);
+        queueScroll.setFocusableInTouchMode(false);
+        queueScroll.setId(View.generateViewId());
+        queueScroll.setPadding(dp(4), dp(4), dp(4), dp(4));
+        queueScroll.setOnFocusChangeListener((view, focused) -> {
+            queueScroll.setBackground(focused
+                    ? pillBackground(Color.TRANSPARENT, Color.WHITE) : null);
+        });
+        next.setNextFocusRightId(queueScroll.getId());
+        queueScroll.setNextFocusLeftId(next.getId());
         queueScroll.addView(queueView, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         queueCard.addView(queueScroll, new LinearLayout.LayoutParams(
