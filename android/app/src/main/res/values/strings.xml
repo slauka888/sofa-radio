@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tv_no_local_address">У телевизора пока нет локального Wi‑Fi адреса. Установленные приложения смогут подключиться после возврата телевизора в сеть.</string>
+    <string name="tv_no_local_address">У телевизора пока нет адреса домашней сети. Установленные приложения смогут подключиться после возврата телевизора в локальную сеть.</string>
     <string name="tv_qr_address">QR для подключения и установки:\n%1$s\nЛокальный адрес комнаты (для ручного входа):\n%2$s</string>
     <string name="tv_connected_device_counts">Подключено пультов: %1$d · Обнаружено приложений: %2$d</string>
     <string name="tv_playing_track">▶ Сейчас играет: %1$s</string>
