@@ -368,14 +368,12 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         statusView.setText(service.getStatus());
         String localUrl = service.getLocalUrl();
         if (localUrl.isEmpty()) {
-            addressView.setText("У телевизора пока нет локального Wi‑Fi адреса. Установленные приложения смогут подключиться после возврата телевизора в сеть.");
+            addressView.setText(R.string.tv_no_local_address);
         } else {
-            addressView.setText("QR для подключения и установки:\n" + CONNECT_URL
-                    + "\nЛокальный адрес комнаты (для ручного входа):\n" + localUrl);
+            addressView.setText(getString(R.string.tv_qr_address, CONNECT_URL, localUrl));
         }
 
-        deviceSummaryView.setText("Подключено пультов: " + service.getClientCount()
-                + " · Обнаружено приложений: " + service.getDiscoveredPhoneCount());
+        deviceSummaryView.setText(getString(R.string.tv_connected_device_counts, service.getClientCount(), service.getDiscoveredPhoneCount()));
         ArrayList<String> connected = service.getConnectedClientNames();
         if (connected.isEmpty()) {
             connectedDevicesView.setText("Пока нет подключённых устройств.\n\nОбнаруженные приложения могут ещё открывать пульт. Имя появится здесь после фактического подключения.");
@@ -397,7 +395,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     private void updateUi(RoomHostService service) {
         String title = service.getCurrentTrack();
         if (title.isEmpty()) title = "ничего";
-        nowPlayingView.setText((service.getPlaying() ? "▶ Сейчас играет: " : "Ⅱ Сейчас выбрано: ") + title);
+        nowPlayingView.setText(getString(service.getPlaying() ? R.string.tv_playing_track : R.string.tv_selected_track, title));
         ArrayList<String> titles = service.getQueueTitles();
         StringBuilder list = new StringBuilder();
         for (int i = 0; i < titles.size(); i++) {
@@ -446,7 +444,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
                 importUri(data.getData());
             }
         } catch (Exception error) {
-            if (statusView != null) statusView.setText("Ошибка добавления файла: " + error.getMessage());
+            if (statusView != null) statusView.setText(getString(R.string.tv_add_audio_error, error.getMessage()));
         }
     }
 
@@ -547,7 +545,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
             if (statusView != null) statusView.setText("Служба комнаты пока не подключена.");
             return;
         }
-        if (statusView != null) statusView.setText("Готовлю диагностический ZIP…");
+        if (statusView != null) statusView.setText(R.string.diagnostics_preparing);
         JSONObject summary = roomService.buildDiagnosticsSummary();
         DiagnosticsLog diagnostics = roomService.getDiagnostics();
         diagnosticExecutor.execute(() -> {
@@ -578,12 +576,12 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
                 }
                 diagnostics.info("diagnostics.sent_to_pc");
                 runOnUiThread(() -> {
-                    if (statusView != null && !isFinishing()) statusView.setText("✓ Диагностика отправлена на компьютер по Wi-Fi.");
+                    if (statusView != null && !isFinishing()) statusView.setText(R.string.diagnostics_sent);
                 });
             } catch (Exception error) {
                 diagnostics.error("diagnostics.send_failed", error);
                 runOnUiThread(() -> {
-                    if (statusView != null && !isFinishing()) statusView.setText("Не удалось передать ZIP. Проверьте Wi-Fi, IP, код и Firewall ПК.");
+                    if (statusView != null && !isFinishing()) statusView.setText(R.string.diagnostics_send_failed);
                 });
             } finally {
                 if (connection != null) connection.disconnect();
