@@ -6,6 +6,8 @@ def releaseKeyStorePath = System.getenv('SOFA_RELEASE_KEYSTORE_FILE')
 def releaseStorePassword = System.getenv('SOFA_RELEASE_STORE_PASSWORD')
 def releaseKeyAlias = System.getenv('SOFA_RELEASE_KEY_ALIAS')
 def releaseKeyPassword = System.getenv('SOFA_RELEASE_KEY_PASSWORD')
+def sofaVersionName = (project.findProperty('sofaVersionName') ?: '0.5.0').toString()
+def sofaVersionCode = (project.findProperty('sofaVersionCode') ?: '5000').toString().toInteger()
 
 android {
     namespace 'com.sofaradio.tv'
@@ -15,8 +17,8 @@ android {
         applicationId 'com.sofaradio.tv'
         minSdk 23
         targetSdk 35
-        versionCode 5000
-        versionName '0.5.0'
+        versionCode sofaVersionCode
+        versionName sofaVersionName
     }
 
     signingConfigs {
@@ -31,6 +33,13 @@ android {
     buildTypes {
         release {
             signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+        preview {
+            initWith release
+            // The PR workflow produces an unsigned candidate; only the protected signer has the production key.
+            signingConfig null
+            debuggable false
             minifyEnabled false
         }
     }

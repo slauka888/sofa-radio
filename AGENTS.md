@@ -20,7 +20,7 @@ Sofa Radio is a local-first shared-room music player. An Android TV is the room 
 - A draft PR is not private. Draft means work-in-progress and not mergeable until marked ready; it does not hide the branch or its code.
 - GitHub Actions artifacts require repository read access; in a public repository, anyone can read the repository and obtain public workflow artifacts after signing in.
 - Never put signing keys, passwords, tokens, private diagnostic archives, personal data, or other secrets in source, docs, PR comments, logs, or public artifacts.
-- Current repository state at the last check: `main` is not protected (`protected=false`) and the repository has no rulesets. The workflow instructions in this file are not a technical substitute for branch protection. Recommend configuring `main` in GitHub to require PRs and passing checks, and to block force-push/deletion.
+- Current repository state at the last check: `main` is not protected (`protected=false`) and the repository has no rulesets. The workflow instructions in this file are not a technical substitute for branch protection. Configure `main` in GitHub to require PRs and passing checks, and to block force-push/deletion.
 - See `docs/DEVELOPMENT_RELEASE_FLOW.md` for the source/test/release distinction and the one-installed-app update policy.
 
 ## Architecture map
@@ -59,8 +59,11 @@ Sofa Radio is a local-first shared-room music player. An Android TV is the room 
 - The ordinary PR CI job builds a debug APK. It is signed with the Android debug key, not the production release key; it is for CI/emulator validation and must not be presented as an update for the installed stable app.
 - Never expose production signing secrets to `pull_request` jobs or untrusted build scripts. Do not put signing secrets into logs/artifacts.
 - A preview APK that updates the existing stable installation must be signed with the same production certificate used by v0.5.0. It must be built only through a separately protected, explicitly approved signing path after CI passes. Prefer a separated signing stage that signs a prebuilt/verified artifact without running branch-controlled Gradle scripts while secrets are present.
-- Preview and stable version codes must be globally monotonic. A final stable release must have a higher code than every preview build that preceded it. The current release workflow supports stable `vMAJOR.MINOR.PATCH` tags only; pre-release version/code handling is not implemented yet.
-- The existing in-app `Проверить обновление` action downloads the latest published stable release and opens Android's package installer. It is user-confirmed, not silent. It does not currently offer a preview channel. Keep the installer confirmation and do not promise background/silent installation.
+- Preview and stable version codes use the reserved formula `major*1,000,000,000 + minor*1,000,000 + patch*10,000 + build`. Preview build numbers are 1..9998; stable uses 9999. Thus a stable release outranks every preview of the same base version. Android's versionCode ceiling is 2,100,000,000; the formula rejects versions outside the supported range.
+- The preview CI is unprivileged and produces an unsigned `0.6.0-preview.N` APK plus metadata. Only `.github/workflows/preview-sign.yml`, dispatched from `main`, can request the same-run, successful PR artifact. It validates the exact current PR head and signs only the APK with the protected production key; it does not execute PR code in the signing job.
+- Both preview signing and stable release use the `sofa-radio-signing` GitHub Environment. Configure required reviewers and branch/tag restrictions. Move `SOFA_RELEASE_KEYSTORE_BASE64`, `SOFA_RELEASE_STORE_PASSWORD`, `SOFA_RELEASE_KEY_ALIAS`, and `SOFA_RELEASE_KEY_PASSWORD` into Environment secrets, then delete the repository-level copies. Until that is done, production-key signing stays disabled.
+- The in-app updater now offers Stable/Test channels, compares stable and preview versions, uses the release asset URL, requires GitHub's SHA-256 asset digest, and verifies the downloaded APK before opening Android's installer.
+- The existing in-app `Проверить обновление` action now lets the user choose Stable or Test, fetches only published releases, validates the asset URL and SHA-256, and opens Android's package installer after verification. It remains user-confirmed, not silent. Preview signing requires the protected environment setup described below.
 - For details and remaining implementation work, read `docs/DEVELOPMENT_RELEASE_FLOW.md`.
 
 ## Current verified state (2026-12-29)
@@ -74,7 +77,15 @@ Sofa Radio is a local-first shared-room music player. An Android TV is the room 
 - Visualizer prototype: TV UI entry point, `AudioEffect.Visualizer` attached to the MediaPlayer audio session, three in-app scenes, and an opt-in downloadable preset pack. This is not the full projectM/MilkDrop engine.
 - Full phone microphone streaming/mixing, phone identity/name selection, and room-wide “Хочу петь” are not yet implemented as production features.
 - Three Voc_FT models (3x/4x/5x) are requested for a test-only Android Vocal Lab; do not claim inference integration until ONNX input/output preprocessing, licences, runtime compatibility, and real-device performance are verified.
-- No new stable release is authorized. Do not merge PR #1 or publish an APK without explicit owner approval.
+- No new stable or preview release is authorized by this code change alone. Do not merge PR #1, trigger the signer, or publish an APK without explicit owner approval.
+- Current implementation commit and exact CI evidence must be refreshed after every change; do not copy historical SHAs/statuses forward.
+
+## Protected signing setup still required by the repository owner
+1. On GitHub, create the `sofa-radio-signing` Environment.
+2. Add the owner as a required reviewer. Restrict deployment branches/tags to `main` and `v*` as supported by the environment UI.
+3. Move the four `SOFA_RELEASE_*` secrets from repository-level Actions secrets into Environment secrets with the same names. Delete the repository-level copies after verifying the environment secrets.
+4. Do not run preview signing until this is configured. The workflow's environment approval is the final manual gate.
+5. Configure `main` branch protection separately: require pull requests, require the Android CI checks, and disallow force-push and deletion.
 
 ## Before finishing any task
 1. Fetch current branch head and inspect relevant files; never rely on this snapshot as the current head.

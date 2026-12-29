@@ -1,0 +1,218 @@
+name: Publish Sofa Radio Preview APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: "ID successful Android CI run for the exact PR head to sign"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: sofa-radio-preview-signing
+  cancel-in-progress: false
+
+jobs:
+  validate-candidate:
+    runs-on: ubuntu-latest
+    outputs:
+      pr_number: ${{ steps.validate.outputs.pr_number }}
+      head_sha: ${{ steps.validate.outputs.head_sha }}
+      version_name: ${{ steps.validate.outputs.version_name }}
+      version_code: ${{ steps.validate.outputs.version_code }}
+      tag_name: ${{ steps.validate.outputs.tag_name }}
+    steps:
+      - name: Validate CI run and current PR head
+        id: validate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+          PREVIEW_BASE_VERSION: '0.6.0'
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Preview signing must be dispatched from main."
+            exit 1
+          fi
+          if [[ ! "$CI_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::CI run ID must be numeric."
+            exit 1
+          fi
+
+          RUN_JSON="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID")"
+          echo "$RUN_JSON" | jq -e '
+            .path == ".github/workflows/android-build.yml" and
+            .event == "pull_request" and
+            .status == "completed" and
+            .conclusion == "success" and
+            .head_repository.full_name == .repository.full_name and
+            .head_repository.full_name == "slauka888/sofa-radio" and
+            (.pull_requests | length) > 0
+          ' >/dev/null
+
+          PR_NUMBER="$(echo "$RUN_JSON" | jq -r '.pull_requests[0].number')"
+          HEAD_SHA="$(echo "$RUN_JSON" | jq -r '.head_sha')"
+          RUN_NUMBER="$(echo "$RUN_JSON" | jq -r '.run_number')"
+          PR_JSON="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+          echo "$PR_JSON" | jq -e --arg sha "$HEAD_SHA" '
+            .state == "open" and
+            .base.ref == "main" and
+            .head.repo.full_name == "slauka888/sofa-radio" and
+            .head.sha == $sha
+          ' >/dev/null
+
+          if [ "$RUN_NUMBER" -lt 1 ] || [ "$RUN_NUMBER" -gt 9998 ]; then
+            echo "::error::CI run number is outside the reserved preview build range."
+            exit 1
+          fi
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$PREVIEW_BASE_VERSION"
+          VERSION_CODE=$((MAJOR * 1000000000 + MINOR * 1000000 + PATCH * 10000 + RUN_NUMBER))
+          VERSION_NAME="${PREVIEW_BASE_VERSION}-preview.${RUN_NUMBER}"
+          TAG_NAME="v${VERSION_NAME}"
+
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG_NAME" >/dev/null 2>&1; then
+            echo "::error::A preview release for this CI run already exists."
+            exit 1
+          fi
+
+          {
+            echo "pr_number=$PR_NUMBER"
+            echo "head_sha=$HEAD_SHA"
+            echo "version_name=$VERSION_NAME"
+            echo "version_code=$VERSION_CODE"
+            echo "tag_name=$TAG_NAME"
+          } >> "$GITHUB_OUTPUT"
+
+  sign-and-publish:
+    needs: validate-candidate
+    runs-on: ubuntu-latest
+    environment: sofa-radio-signing
+    steps:
+      - name: Download unsigned candidate from the validated CI run
+        uses: actions/download-artifact@v4
+        with:
+          name: sofa-radio-preview-candidate
+          run-id: ${{ inputs.ci_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: candidate
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK build tools
+        shell: bash
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found under ANDROID_HOME=$ANDROID_HOME"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Verify unsigned candidate and sign with protected production key
+        shell: bash
+        env:
+          SOFA_RELEASE_KEYSTORE_BASE64: ${{ secrets.SOFA_RELEASE_KEYSTORE_BASE64 }}
+          SOFA_RELEASE_STORE_PASSWORD: ${{ secrets.SOFA_RELEASE_STORE_PASSWORD }}
+          SOFA_RELEASE_KEY_ALIAS: ${{ secrets.SOFA_RELEASE_KEY_ALIAS }}
+          SOFA_RELEASE_KEY_PASSWORD: ${{ secrets.SOFA_RELEASE_KEY_PASSWORD }}
+          EXPECTED_CERT_SHA256: "9B:E6:52:00:44:BB:98:D8:C1:34:3C:6C:C2:BB:D8:86:7D:97:C7:20:63:6E:EA:56:7B:9E:FB:F1:62:51:83:31"
+          EXPECTED_VERSION_NAME: ${{ needs.validate-candidate.outputs.version_name }}
+          EXPECTED_VERSION_CODE: ${{ needs.validate-candidate.outputs.version_code }}
+          EXPECTED_RUN_ID: ${{ inputs.ci_run_id }}
+          EXPECTED_HEAD_SHA: ${{ needs.validate-candidate.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          CANDIDATE="candidate/sofa-radio-preview-unsigned.apk"
+          METADATA="candidate/preview-metadata.txt"
+          test -s "$CANDIDATE"
+          test -s "$METADATA"
+
+          grep -Fx "run_id=$EXPECTED_RUN_ID" "$METADATA"
+          grep -Fx "head_sha=$EXPECTED_HEAD_SHA" "$METADATA"
+          grep -Fx "version_name=$EXPECTED_VERSION_NAME" "$METADATA"
+          grep -Fx "version_code=$EXPECTED_VERSION_CODE" "$METADATA"
+          EXPECTED_INPUT_SHA="$(sed -n 's/^candidate_sha256=//p' "$METADATA")"
+          if [[ ! "$EXPECTED_INPUT_SHA" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Candidate metadata has an invalid SHA-256."
+            exit 1
+          fi
+          ACTUAL_INPUT_SHA="$(sha256sum "$CANDIDATE" | cut -d ' ' -f 1)"
+          if [ "$ACTUAL_INPUT_SHA" != "$EXPECTED_INPUT_SHA" ]; then
+            echo "::error::Unsigned candidate checksum mismatch."
+            exit 1
+          fi
+
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          BADGING="$("$AAPT" dump badging "$CANDIDATE")"
+          grep -F "package: name='com.sofaradio.tv'" <<< "$BADGING"
+          grep -F "versionName='$EXPECTED_VERSION_NAME'" <<< "$BADGING"
+          grep -F "versionCode='$EXPECTED_VERSION_CODE'" <<< "$BADGING"
+
+          if "$APKSIGNER" verify "$CANDIDATE" >/dev/null 2>&1; then
+            echo "::error::The preview candidate must be unsigned before the protected signing stage."
+            exit 1
+          fi
+          if [ -z "$SOFA_RELEASE_KEYSTORE_BASE64" ] || [ -z "$SOFA_RELEASE_STORE_PASSWORD" ] || [ -z "$SOFA_RELEASE_KEY_ALIAS" ] || [ -z "$SOFA_RELEASE_KEY_PASSWORD" ]; then
+            echo "::error::Move the production signing secrets into the protected sofa-radio-signing environment."
+            exit 1
+          fi
+
+          KEYSTORE="$RUNNER_TEMP/sofa-radio-release.jks"
+          printf '%s' "$SOFA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          test -s "$KEYSTORE"
+          "$APKSIGNER" sign \
+            --ks "$KEYSTORE" \
+            --ks-key-alias "$SOFA_RELEASE_KEY_ALIAS" \
+            --ks-pass env:SOFA_RELEASE_STORE_PASSWORD \
+            --key-pass env:SOFA_RELEASE_KEY_PASSWORD \
+            --out "$RUNNER_TEMP/sofa-radio.apk" "$CANDIDATE"
+          rm -f "$KEYSTORE"
+
+          "$APKSIGNER" verify --verbose --print-certs "$RUNNER_TEMP/sofa-radio.apk" | tee "$RUNNER_TEMP/preview-signature.txt"
+          EXPECTED_NORMALIZED="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          ACTUAL_NORMALIZED="$(grep -i 'certificate SHA-256 digest:' "$RUNNER_TEMP/preview-signature.txt" | head -n 1 | sed 's/.*digest:[[:space:]]*//' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [ -z "$ACTUAL_NORMALIZED" ] || [ "$ACTUAL_NORMALIZED" != "$EXPECTED_NORMALIZED" ]; then
+            echo "::error::Preview APK certificate does not match the stable production certificate."
+            exit 1
+          fi
+
+          SIGNED_BADGING="$("$AAPT" dump badging "$RUNNER_TEMP/sofa-radio.apk")"
+          grep -F "package: name='com.sofaradio.tv'" <<< "$SIGNED_BADGING"
+          grep -F "versionName='$EXPECTED_VERSION_NAME'" <<< "$SIGNED_BADGING"
+          grep -F "versionCode='$EXPECTED_VERSION_CODE'" <<< "$SIGNED_BADGING"
+          mkdir -p release
+          cp "$RUNNER_TEMP/sofa-radio.apk" release/sofa-radio.apk
+          SIGNED_SHA256="$(sha256sum release/sofa-radio.apk | cut -d ' ' -f 1)"
+          {
+            echo "Preview: $EXPECTED_VERSION_NAME"
+            echo "PR: #${{ needs.validate-candidate.outputs.pr_number }}"
+            echo "Source commit: $EXPECTED_HEAD_SHA"
+            echo "Successful CI run: $EXPECTED_RUN_ID"
+            echo "APK SHA-256: $SIGNED_SHA256"
+            echo
+            echo "This is a pre-release build for testing. It uses the production application ID and signing certificate so it can update the installed Sofa Radio app in place."
+          } > release/preview-notes.md
+
+      - name: Publish GitHub pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Sofa Radio TEST ${{ needs.validate-candidate.outputs.version_name }}
+          tag_name: ${{ needs.validate-candidate.outputs.tag_name }}
+          target_commitish: ${{ needs.validate-candidate.outputs.head_sha }}
+          prerelease: true
+          draft: false
+          body_path: release/preview-notes.md
+          files: release/sofa-radio.apk
+          fail_on_unmatched_files: true

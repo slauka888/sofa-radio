@@ -10,6 +10,7 @@ on:
       - 'tools/android_phone_emulator_capture.mjs'
       - '.github/workflows/android-build.yml'
       - '.github/workflows/release-android.yml'
+      - '.github/workflows/preview-sign.yml'
   pull_request:
     paths:
       - 'android/**'
@@ -18,6 +19,7 @@ on:
       - 'tools/android_phone_emulator_capture.mjs'
       - '.github/workflows/android-build.yml'
       - '.github/workflows/release-android.yml'
+      - '.github/workflows/preview-sign.yml'
   workflow_dispatch:
 
 permissions:
@@ -72,8 +74,45 @@ jobs:
             android/app/build/reports/lint-results-debug.html
             android/app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
           if-no-files-found: warn
-      - name: Build debug APK
-        run: gradle -p android :app:assembleDebug --stacktrace
+      - name: Build debug and unsigned preview APKs
+        shell: bash
+        env:
+          PREVIEW_BASE_VERSION: '0.6.0'
+        run: |
+          if [ "$GITHUB_RUN_NUMBER" -lt 1 ] || [ "$GITHUB_RUN_NUMBER" -gt 9998 ]; then
+            echo "::error::Preview build number is outside the reserved 1..9998 range."
+            exit 1
+          fi
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$PREVIEW_BASE_VERSION"
+          VERSION_CODE=$((MAJOR * 1000000000 + MINOR * 1000000 + PATCH * 10000 + GITHUB_RUN_NUMBER))
+          PREVIEW_VERSION="${PREVIEW_BASE_VERSION}-preview.${GITHUB_RUN_NUMBER}"
+          gradle -p android :app:assembleDebug :app:assemblePreview \
+            -PsofaVersionName="$PREVIEW_VERSION" \
+            -PsofaVersionCode="$VERSION_CODE" \
+            --stacktrace
+
+          mkdir -p artifacts/preview-candidate
+          UNSIGNED_APK="$(find android/app/build/outputs/apk/preview -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          if [ -z "$UNSIGNED_APK" ] || [ ! -s "$UNSIGNED_APK" ]; then
+            echo "::error::Unsigned preview APK was not produced."
+            exit 1
+          fi
+          cp "$UNSIGNED_APK" artifacts/preview-candidate/sofa-radio-preview-unsigned.apk
+          CANDIDATE_SHA256="$(sha256sum artifacts/preview-candidate/sofa-radio-preview-unsigned.apk | cut -d ' ' -f 1)"
+          {
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_number=$GITHUB_RUN_NUMBER"
+            echo "head_sha=$GITHUB_SHA"
+            echo "version_name=$PREVIEW_VERSION"
+            echo "version_code=$VERSION_CODE"
+            echo "candidate_sha256=$CANDIDATE_SHA256"
+          } > artifacts/preview-candidate/preview-metadata.txt
+      - name: Upload unsigned preview candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: sofa-radio-preview-candidate
+          path: artifacts/preview-candidate/*
+          if-no-files-found: error
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

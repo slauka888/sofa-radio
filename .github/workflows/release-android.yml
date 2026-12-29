@@ -17,6 +17,7 @@ permissions:
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
+    environment: sofa-radio-signing
     steps:
       - name: Checkout release source
         uses: actions/checkout@v4
@@ -101,7 +102,15 @@ jobs:
         run: |
           VERSION="${RELEASE_TAG#v}"
           IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
-          VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          if [ "$MAJOR" -gt 2 ] || [ "$MINOR" -gt 999 ] || [ "$PATCH" -gt 99 ]; then
+            echo "::error::Version components exceed the reserved Android versionCode ranges."
+            exit 1
+          fi
+          VERSION_CODE=$((MAJOR * 1000000000 + MINOR * 1000000 + PATCH * 10000 + 9999))
+          if [ "$VERSION_CODE" -gt 2100000000 ]; then
+            echo "::error::Calculated Android versionCode exceeds the platform limit."
+            exit 1
+          fi
           python3 - "$VERSION" "$VERSION_CODE" <<'PY'
           import pathlib
           import re
