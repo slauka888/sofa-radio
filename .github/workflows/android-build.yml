@@ -7,6 +7,7 @@ on:
       - 'android/**'
       - 'tools/controller_visual_test.mjs'
       - 'tools/android_controller_preview_server.mjs'
+      - 'tools/android_phone_emulator_capture.mjs'
       - '.github/workflows/android-build.yml'
   pull_request:
     paths:
@@ -216,53 +217,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: |
-            set -euo pipefail
-            mkdir -p artifacts/android-phone
-            test -s artifacts/apk/app-debug.apk
-            adb install -r artifacts/apk/app-debug.apk
-            adb shell am force-stop com.sofaradio.tv
-            adb shell am start -W -n com.sofaradio.tv/.MainActivity
-            sleep 6
-            adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.PhoneControllerActivity'
-            adb exec-out screencap -p > artifacts/android-phone/phone-discovery.png
-            adb shell am force-stop com.sofaradio.tv
-            adb shell am start -W -n com.sofaradio.tv/.MainActivity --es sofaradio.debug.preview_url 'http://10.0.2.2:8765/?token=ci-preview'
-            sleep 8
-            adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.PhoneControllerActivity'
-            adb exec-out screencap -p > artifacts/android-phone/phone-webview-controller.png
-            DENSITY="$(adb shell wm density | awk '/Physical density/ {print $3}')"
-            [ -n "$DENSITY" ] || DENSITY=420
-            for attempt in $(seq 1 20); do
-              if adb shell run-as com.sofaradio.tv cat files/diagnostics/events.jsonl 2>/dev/null | grep -q 'phone.controller_websocket_connected'; then
-                break
-              fi
-              sleep 1
-            done
-            adb shell run-as com.sofaradio.tv cat files/diagnostics/events.jsonl > artifacts/android-phone/phone-diagnostics-events.jsonl
-            grep -q 'phone.controller_websocket_connected' artifacts/android-phone/phone-diagnostics-events.jsonl
-            adb exec-out screencap -p > artifacts/android-phone/phone-webview-controller.png
-            DISPLAY_SIZE="$(adb shell wm size | awk -F ': ' '/Physical size/ {print $2}')"
-            WIDTH="${DISPLAY_SIZE%x*}"
-            HEIGHT="${DISPLAY_SIZE#*x}"
-            DENSITY="$(adb shell wm density | awk '/Physical density/ {print $3}')"
-            [ -n "$DENSITY" ] || DENSITY=420
-            [ -n "$WIDTH" ] || WIDTH=1080
-            [ -n "$HEIGHT" ] || HEIGHT=2400
-            QUEUE_TAP_Y=$((HEIGHT - (68 * DENSITY / 160)))
-            adb shell input tap "$((WIDTH / 2))" "$QUEUE_TAP_Y"
-            for attempt in $(seq 1 10); do
-              if adb shell run-as com.sofaradio.tv cat files/diagnostics/events.jsonl 2>/dev/null | grep -q 'phone.controller_queue_opened'; then
-                break
-              fi
-              sleep 1
-            done
-            adb exec-out screencap -p > artifacts/android-phone/phone-webview-queue-open.png
-            adb shell run-as com.sofaradio.tv cat files/diagnostics/events.jsonl > artifacts/android-phone/phone-diagnostics-events.jsonl
-            cp "$RUNNER_TEMP/sofa-radio-preview-server.log" artifacts/android-phone/phone-preview-server.log
-            grep -q 'phone.controller_queue_opened' artifacts/android-phone/phone-diagnostics-events.jsonl
-            test -s artifacts/android-phone/phone-discovery.png
-            test -s artifacts/android-phone/phone-webview-controller.png
-            test -s artifacts/android-phone/phone-webview-queue-open.png
+            node tools/android_phone_emulator_capture.mjs
       - name: Upload Android phone emulator screenshots
         if: always()
         uses: actions/upload-artifact@v4
