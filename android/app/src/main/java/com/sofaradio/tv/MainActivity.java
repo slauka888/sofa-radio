@@ -18,12 +18,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.provider.OpenableColumns;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -62,6 +60,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     private TextView statusView;
     private TextView addressView;
     private TextView nowPlayingView;
+    private TextView playbackStateView;
     private TextView queueView;
     private TextView deviceSummaryView;
     private TextView connectedDevicesView;
@@ -169,79 +168,125 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
     private void buildUi() {
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(28), dp(20), dp(28), dp(24));
-        root.setBackgroundColor(Color.rgb(16, 16, 24));
+        root.setPadding(dp(40), dp(28), dp(40), dp(34));
+        root.setBackgroundColor(Color.rgb(10, 15, 21));
         scroll.addView(root);
 
-        TextView brand = text("SOFA RADIO TV", 28, Color.rgb(181, 243, 109));
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        root.addView(header, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout brandBlock = new LinearLayout(this);
+        brandBlock.setOrientation(LinearLayout.VERTICAL);
+        TextView brand = text("SOFA RADIO", 28, Color.rgb(183, 239, 103));
         brand.setTypeface(null, Typeface.BOLD);
-        root.addView(brand);
+        brand.setLetterSpacing(0.08f);
+        brandBlock.addView(brand);
+        TextView brandSubtitle = text("LOCAL MUSIC ROOM  ·  TV HOST", 11, Color.rgb(137, 151, 164));
+        brandSubtitle.setTypeface(null, Typeface.BOLD);
+        brandSubtitle.setLetterSpacing(0.08f);
+        brandBlock.addView(brandSubtitle);
+        header.addView(brandBlock);
+        View headerSpacer = new View(this);
+        header.addView(headerSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
-        TextView intro = text("Локальная музыкальная комната", 22, Color.WHITE);
-        intro.setPadding(0, dp(10), 0, dp(8));
+        statusView = text("Запускаем комнату…", 14, Color.rgb(207, 242, 163));
+        statusView.setTypeface(null, Typeface.BOLD);
+        statusView.setPadding(dp(16), dp(10), dp(16), dp(10));
+        statusView.setBackground(pillBackground(Color.rgb(30, 43, 33), Color.rgb(67, 92, 57)));
+        header.addView(statusView);
+
+        TextView intro = text("Музыка для общей комнаты", 29, Color.WHITE);
+        intro.setTypeface(null, Typeface.BOLD);
+        intro.setPadding(0, dp(26), 0, dp(4));
         root.addView(intro);
-
-        statusView = text("Запускаем службу комнаты…", 16, Color.rgb(181, 243, 109));
-        statusView.setPadding(0, dp(4), 0, dp(10));
-        root.addView(statusView);
+        TextView introHint = text("Управляй воспроизведением на телевизоре и подключай телефоны в домашней сети.",
+                15, Color.rgb(147, 160, 173));
+        introHint.setPadding(0, 0, 0, dp(20));
+        root.addView(introHint);
 
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabs.setPadding(0, dp(4), 0, dp(12));
-        overviewTab = button("Обзор");
-        devicesTab = button("Устройства");
-        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        tabParams.setMargins(0, 0, dp(8), 0);
+        tabs.setPadding(0, 0, 0, dp(18));
+        overviewTab = button("Обзор", false);
+        devicesTab = button("Устройства", false);
+        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(dp(190), dp(50));
+        tabParams.setMargins(0, 0, dp(10), 0);
         tabs.addView(overviewTab, tabParams);
-        LinearLayout.LayoutParams secondTabParams = new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        tabs.addView(devicesTab, secondTabParams);
+        tabs.addView(devicesTab, new LinearLayout.LayoutParams(dp(190), dp(50)));
         root.addView(tabs);
 
         overviewPanel = new LinearLayout(this);
         overviewPanel.setOrientation(LinearLayout.VERTICAL);
         root.addView(overviewPanel);
 
-        Button add = button("＋ Добавить музыку на телевизор");
+        LinearLayout playerCard = card();
+        TextView nowLabel = text("СЕЙЧАС ИГРАЕТ", 12, Color.rgb(173, 190, 165));
+        nowLabel.setTypeface(null, Typeface.BOLD);
+        nowLabel.setLetterSpacing(0.12f);
+        playerCard.addView(nowLabel);
+        nowPlayingView = text("Ничего не выбрано", 29, Color.WHITE);
+        nowPlayingView.setTypeface(null, Typeface.BOLD);
+        nowPlayingView.setPadding(0, dp(8), 0, dp(2));
+        nowPlayingView.setMaxLines(2);
+        playerCard.addView(nowPlayingView);
+        playbackStateView = text("Комната готова к воспроизведению", 14, Color.rgb(167, 184, 193));
+        playbackStateView.setPadding(0, 0, 0, dp(16));
+        playerCard.addView(playbackStateView);
+
+        LinearLayout transport = new LinearLayout(this);
+        transport.setOrientation(LinearLayout.HORIZONTAL);
+        Button previous = button("⏮  Предыдущий", false);
+        previous.setOnClickListener(v -> { if (roomService != null) roomService.previousTrack(); });
+        Button play = button("▶  Играть / Пауза", true);
+        play.setOnClickListener(v -> { if (roomService != null) roomService.togglePlayback(); });
+        Button next = button("Следующий  ⏭", false);
+        next.setOnClickListener(v -> { if (roomService != null) roomService.nextTrack(); });
+        LinearLayout.LayoutParams transportParams = new LinearLayout.LayoutParams(0, dp(58), 1f);
+        transportParams.setMargins(0, 0, dp(10), 0);
+        transport.addView(previous, transportParams);
+        LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(0, dp(58), 1.2f);
+        playParams.setMargins(0, 0, dp(10), 0);
+        transport.addView(play, playParams);
+        transport.addView(next, new LinearLayout.LayoutParams(0, dp(58), 1f));
+        playerCard.addView(transport);
+        overviewPanel.addView(playerCard);
+
+        LinearLayout actionRow = new LinearLayout(this);
+        actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionRow.setPadding(0, dp(12), 0, dp(12));
+        Button add = button("＋  Добавить музыку", true);
         add.setOnClickListener(v -> openAudioPicker());
-        overviewPanel.addView(add);
+        Button diagnosticsButton = button("Отправить диагностику на ПК", false);
+        diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(56), 1f);
+        actionParams.setMargins(0, 0, dp(10), 0);
+        actionRow.addView(add, actionParams);
+        actionRow.addView(diagnosticsButton, new LinearLayout.LayoutParams(0, dp(56), 1f));
+        overviewPanel.addView(actionRow);
         overviewTab.setNextFocusDownId(add.getId());
         add.setNextFocusUpId(overviewTab.getId());
 
-        Button play = button("▶ Играть / Пауза");
-        play.setOnClickListener(v -> {
-            if (roomService != null) roomService.togglePlayback();
-        });
-        overviewPanel.addView(play);
+        LinearLayout queueCard = card();
+        TextView queueTitle = text("ОЧЕРЕДЬ ВОСПРОИЗВЕДЕНИЯ", 12, Color.rgb(173, 190, 165));
+        queueTitle.setTypeface(null, Typeface.BOLD);
+        queueTitle.setLetterSpacing(0.12f);
+        queueCard.addView(queueTitle);
+        queueView = text("Очередь пока пуста", 16, Color.rgb(221, 228, 233));
+        queueView.setPadding(0, dp(12), 0, 0);
+        queueCard.addView(queueView);
+        overviewPanel.addView(queueCard);
 
-        Button previous = button("Предыдущий трек ⏮");
-        previous.setOnClickListener(v -> {
-            if (roomService != null) roomService.previousTrack();
-        });
-        overviewPanel.addView(previous);
-
-        Button next = button("Следующий трек ⏭");
-        next.setOnClickListener(v -> {
-            if (roomService != null) roomService.nextTrack();
-        });
-        overviewPanel.addView(next);
-
-        nowPlayingView = text("Сейчас играет: ничего", 18, Color.WHITE);
-        nowPlayingView.setPadding(0, dp(16), 0, dp(6));
-        overviewPanel.addView(nowPlayingView);
-
-        queueView = text("Очередь пока пуста", 14, Color.LTGRAY);
-        overviewPanel.addView(queueView);
-
-        Button diagnosticsButton = button("Отправить диагностику на ПК");
-        diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
-        overviewPanel.addView(diagnosticsButton);
-
-        TextView privacy = text("Комната работает отдельной системной службой и остаётся доступной после нажатия «Домой». При сворачивании приложения музыка ставится на паузу. Вся связь — только внутри домашней сети.", 13, Color.GRAY);
-        privacy.setPadding(0, dp(18), 0, 0);
+        TextView privacy = text("Комната работает на телевизоре. Музыка и управление передаются только внутри домашней сети — без облачного сервера.",
+                13, Color.rgb(119, 132, 145));
+        privacy.setPadding(dp(2), dp(16), dp(2), 0);
         overviewPanel.addView(privacy);
 
         devicesPanel = new LinearLayout(this);
@@ -249,42 +294,58 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         devicesPanel.setVisibility(View.GONE);
         root.addView(devicesPanel);
 
-        deviceSummaryView = text("Подключено пультов: 0 · Обнаружено приложений: 0", 18, Color.WHITE);
-        deviceSummaryView.setPadding(0, dp(6), 0, dp(12));
+        deviceSummaryView = text("Подключено пультов: 0 · Обнаружено приложений: 0", 17, Color.WHITE);
+        deviceSummaryView.setTypeface(null, Typeface.BOLD);
+        deviceSummaryView.setPadding(dp(2), 0, 0, dp(14));
         devicesPanel.addView(deviceSummaryView);
 
-        TextView connectedTitle = text("Сейчас в комнате", 20, Color.rgb(181, 243, 109));
+        LinearLayout deviceContent = new LinearLayout(this);
+        deviceContent.setOrientation(LinearLayout.HORIZONTAL);
+        devicesPanel.addView(deviceContent, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout connectedCard = card();
+        LinearLayout.LayoutParams connectedParams = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        connectedParams.setMargins(0, 0, dp(12), 0);
+        deviceContent.addView(connectedCard, connectedParams);
+        TextView connectedTitle = text("В КОМНАТЕ СЕЙЧАС", 12, Color.rgb(173, 190, 165));
         connectedTitle.setTypeface(null, Typeface.BOLD);
-        devicesPanel.addView(connectedTitle);
+        connectedTitle.setLetterSpacing(0.12f);
+        connectedCard.addView(connectedTitle);
+        connectedDevicesView = text("Пока нет подключённых устройств.", 16, Color.rgb(221, 228, 233));
+        connectedDevicesView.setPadding(0, dp(14), 0, 0);
+        connectedCard.addView(connectedDevicesView);
 
-        connectedDevicesView = text("Пока нет подключённых устройств.", 16, Color.LTGRAY);
-        connectedDevicesView.setPadding(0, dp(8), 0, dp(18));
-        devicesPanel.addView(connectedDevicesView);
-
-        TextView qrTitle = text("Подключить устройство", 20, Color.rgb(181, 243, 109));
+        LinearLayout qrCard = card();
+        deviceContent.addView(qrCard, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        TextView qrTitle = text("ПОДКЛЮЧИТЬ ТЕЛЕФОН", 12, Color.rgb(173, 190, 165));
         qrTitle.setTypeface(null, Typeface.BOLD);
-        devicesPanel.addView(qrTitle);
-
-        TextView qrHint = text("Один QR-код для всех: после подтверждения домена установленное приложение откроется напрямую, а без приложения начнётся скачивание APK.", 14, Color.WHITE);
-        qrHint.setPadding(0, dp(6), 0, dp(4));
-        devicesPanel.addView(qrHint);
+        qrTitle.setLetterSpacing(0.12f);
+        qrCard.addView(qrTitle);
+        TextView qrHint = text("Открой камеру телефона и наведи её на QR-код. Приложение откроется или предложит установку.",
+                14, Color.rgb(221, 228, 233));
+        qrHint.setPadding(0, dp(8), 0, dp(8));
+        qrCard.addView(qrHint);
 
         qrView = new ImageView(this);
         qrView.setAdjustViewBounds(true);
         qrView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(dp(260), dp(260));
+        qrView.setBackgroundColor(Color.WHITE);
+        qrView.setPadding(dp(8), dp(8), dp(8), dp(8));
+        qrView.setFocusable(false);
+        LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(dp(210), dp(210));
         qrParams.gravity = Gravity.CENTER_HORIZONTAL;
-        qrParams.setMargins(0, dp(4), 0, dp(8));
-        devicesPanel.addView(qrView, qrParams);
+        qrParams.setMargins(0, dp(4), 0, dp(12));
+        qrCard.addView(qrView, qrParams);
         qrView.setImageBitmap(makeQr(CONNECT_URL));
         lastQrUrl = CONNECT_URL;
 
-        addressView = text("QR: " + CONNECT_URL, 13, Color.LTGRAY);
-        addressView.setPadding(0, 0, 0, dp(8));
-        devicesPanel.addView(addressView);
-
-        TextView lanHint = text(getString(R.string.tv_lan_connection_hint), 14, Color.GRAY);
-        lanHint.setPadding(0, 0, 0, dp(10));
+        addressView = text("", 12, Color.rgb(168, 180, 190));
+        qrCard.addView(addressView);
+        TextView lanHint = text(getString(R.string.tv_lan_connection_hint), 13, Color.rgb(119, 132, 145));
+        lanHint.setPadding(dp(2), dp(14), dp(2), 0);
         devicesPanel.addView(lanHint);
 
         overviewTab.setOnClickListener(v -> showPanel(false));
@@ -294,6 +355,27 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         overviewTab.post(() -> overviewTab.requestFocus());
     }
 
+    private LinearLayout card() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(dp(22), dp(20), dp(22), dp(20));
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.RECTANGLE);
+        background.setCornerRadius(dp(18));
+        background.setColor(Color.rgb(20, 28, 36));
+        background.setStroke(dp(1), Color.rgb(42, 55, 66));
+        layout.setBackground(background);
+        return layout;
+    }
+
+    private GradientDrawable pillBackground(int fill, int stroke) {
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.RECTANGLE);
+        background.setCornerRadius(dp(24));
+        background.setColor(fill);
+        background.setStroke(dp(1), stroke);
+        return background;
+    }
     private void showPanel(boolean showDevices) {
         if (overviewPanel == null || devicesPanel == null) return;
         devicesPanelSelected = showDevices;
@@ -313,16 +395,17 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         return view;
     }
 
-    private Button button(String value) {
+    private Button button(String value, boolean primary) {
         Button button = new Button(this);
         button.setId(View.generateViewId());
         button.setText(value);
-        button.setTextSize(16);
+        button.setTextSize(15);
+        button.setTypeface(null, Typeface.BOLD);
         button.setAllCaps(false);
         button.setFocusable(true);
         button.setFocusableInTouchMode(false);
-        button.setMinHeight(dp(56));
-        button.setPadding(dp(18), dp(8), dp(18), dp(8));
+        button.setMinHeight(dp(52));
+        button.setPadding(dp(16), dp(8), dp(16), dp(8));
 
         int[][] states = new int[][] {
                 new int[] { android.R.attr.state_focused },
@@ -330,34 +413,31 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
                 new int[] { android.R.attr.state_pressed },
                 new int[] {}
         };
+        int accent = Color.rgb(183, 239, 103);
+        int base = primary ? accent : Color.rgb(31, 42, 52);
         StateListDrawable backgrounds = new StateListDrawable();
-        backgrounds.addState(states[0], buttonBackground(Color.rgb(181, 243, 109), Color.WHITE, dp(2)));
-        backgrounds.addState(states[1], buttonBackground(Color.rgb(181, 243, 109), Color.rgb(181, 243, 109), dp(1)));
-        backgrounds.addState(states[2], buttonBackground(Color.rgb(125, 174, 73), Color.rgb(181, 243, 109), dp(1)));
-        backgrounds.addState(states[3], buttonBackground(Color.rgb(48, 48, 68), Color.rgb(88, 88, 112), dp(1)));
+        backgrounds.addState(states[0], buttonBackground(accent, Color.WHITE, dp(2)));
+        backgrounds.addState(states[1], buttonBackground(accent, accent, dp(1)));
+        backgrounds.addState(states[2], buttonBackground(Color.rgb(125, 174, 73), accent, dp(1)));
+        backgrounds.addState(states[3], buttonBackground(base,
+                primary ? accent : Color.rgb(57, 72, 84), dp(1)));
         button.setBackground(backgrounds);
         button.setTextColor(new ColorStateList(states, new int[] {
-                Color.rgb(20, 20, 20),
-                Color.rgb(20, 20, 20),
+                Color.rgb(12, 18, 23),
+                Color.rgb(12, 18, 23),
                 Color.WHITE,
-                Color.WHITE
+                primary ? Color.rgb(12, 18, 23) : Color.WHITE
         }));
         button.setOnFocusChangeListener((view, focused) -> {
-            float scale = focused ? 1.035f : 1.0f;
+            float scale = focused ? 1.025f : 1.0f;
             view.animate().scaleX(scale).scaleY(scale).setDuration(110).start();
         });
-
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.setMargins(0, dp(5), 0, dp(5));
-        button.setLayoutParams(params);
         return button;
     }
-
     private GradientDrawable buttonBackground(int fill, int stroke, int strokeWidth) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setShape(GradientDrawable.RECTANGLE);
-        drawable.setCornerRadius(dp(9));
+        drawable.setCornerRadius(dp(14));
         drawable.setColor(fill);
         drawable.setStroke(strokeWidth, stroke);
         return drawable;
@@ -404,9 +484,10 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     private void updateUi(RoomHostService service) {
         String title = service.getCurrentTrack();
         if (title.isEmpty()) title = "ничего";
-        int playbackLabel = service.getPlaying() ? R.string.tv_playing_track
-                : service.getPlaybackRequested() ? R.string.tv_preparing_track : R.string.tv_selected_track;
-        nowPlayingView.setText(getString(playbackLabel, title));
+        nowPlayingView.setText(title);
+        String playbackLabel = service.getPlaying() ? "Сейчас воспроизводится"
+                : service.getPlaybackRequested() ? "Подготавливаем воспроизведение" : "Пауза · готово к запуску";
+        playbackStateView.setText(playbackLabel);
         ArrayList<String> titles = service.getQueueTitles();
         StringBuilder list = new StringBuilder();
         for (int i = 0; i < titles.size(); i++) {
