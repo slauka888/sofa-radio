@@ -70,6 +70,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     private Button overviewTab;
     private Button devicesTab;
     private String lastQrUrl = "";
+    private AppUpdateHelper appUpdateHelper;
 
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
@@ -94,6 +95,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
             finish();
             return;
         }
+        appUpdateHelper = new AppUpdateHelper(this);
         buildUi();
     }
 
@@ -106,6 +108,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     @Override
     protected void onStart() {
         super.onStart();
+        if (appUpdateHelper != null) appUpdateHelper.onStart();
         if (!isTelevision()) return;
         Intent service = new Intent(this, RoomHostService.class);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
@@ -121,7 +124,14 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (appUpdateHelper != null) appUpdateHelper.onResume();
+    }
+
+    @Override
     protected void onStop() {
+        if (appUpdateHelper != null) appUpdateHelper.onStop();
         if (roomService != null) {
             roomService.pauseForBackground();
             roomService.detachObserver(this);
@@ -129,6 +139,12 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         // Keep the binding across temporary system activities such as the audio picker.
         // The started foreground service remains independent from this Activity either way.
         super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (appUpdateHelper != null) appUpdateHelper.onDestroy();
+        super.onDestroy();
     }
 
     @Override
@@ -266,12 +282,15 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         actionRow.setPadding(0, dp(12), 0, dp(12));
         Button add = button("＋  Добавить музыку", true);
         add.setOnClickListener(v -> openAudioPicker());
-        Button diagnosticsButton = button("Отправить диагностику на ПК", false);
+        Button diagnosticsButton = button("Диагностика на ПК", false);
         diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(56), 1f);
-        actionParams.setMargins(0, 0, dp(10), 0);
+        Button updateButton = button("Проверить обновление", false);
+        updateButton.setOnClickListener(v -> appUpdateHelper.checkForUpdates());
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(58), 1f);
+        actionParams.setMargins(0, 0, dp(8), 0);
         actionRow.addView(add, actionParams);
-        actionRow.addView(diagnosticsButton, new LinearLayout.LayoutParams(0, dp(56), 1f));
+        actionRow.addView(diagnosticsButton, actionParams);
+        actionRow.addView(updateButton, new LinearLayout.LayoutParams(0, dp(58), 1f));
         overviewPanel.addView(actionRow);
         overviewTab.setNextFocusDownId(add.getId());
         add.setNextFocusUpId(overviewTab.getId());
