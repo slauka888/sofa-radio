@@ -654,6 +654,7 @@ public final class RoomHostService extends Service {
                 JSONObject item = new JSONObject();
                 item.put("id", track.id);
                 item.put("title", track.title);
+                item.put("format", audioFormat(track.file));
                 tracks.put(item);
             }
             state.put("version", stateVersion);
@@ -741,6 +742,21 @@ public final class RoomHostService extends Service {
         ArrayList<String> result = new ArrayList<>();
         for (Track track : queue) result.add(track.title);
         return result;
+    }
+
+    public synchronized ArrayList<String> getQueueFormats() {
+        ArrayList<String> result = new ArrayList<>();
+        for (Track track : queue) result.add(audioFormat(track.file));
+        return result;
+    }
+
+    private String audioFormat(File file) {
+        if (file == null) return "AUDIO";
+        String name = file.getName();
+        int dot = name.lastIndexOf('.');
+        if (dot < 0 || dot == name.length() - 1) return "AUDIO";
+        String extension = name.substring(dot + 1).toUpperCase(java.util.Locale.ROOT);
+        return extension.matches("[A-Z0-9]{2,5}") ? extension : "AUDIO";
     }
 
     public synchronized JSONObject buildDiagnosticsSummary() {
