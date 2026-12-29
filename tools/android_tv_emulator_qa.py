@@ -151,7 +151,7 @@ def select_queue_item(title_fragment: str) -> None:
 
 def check_selection() -> None:
     adb(
-        "shell", "run-as", PACKAGE, "grep", "-q",
+        "shell", "run-as", PACKAGE, "grep", "-F", "-q",
         "playback.queue_item_selected",
         "files/diagnostics/events.jsonl",
     )
