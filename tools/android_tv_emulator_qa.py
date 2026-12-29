@@ -46,10 +46,12 @@ def queue_hierarchy() -> tuple[ET.Element, int, int]:
     raw = adb("shell", "cat", "/sdcard/sofa-window.xml")
     root = ET.fromstring(raw.decode("utf-8", errors="replace"))
     size = adb("shell", "wm", "size").decode("utf-8", errors="replace")
-    match = re.search(r"(\d+)x(\d+)", size)
-    if not match:
+    matches = re.findall(r"(\d+)x(\d+)", size)
+    if not matches:
         raise AssertionError(f"Unable to parse emulator display size: {size}")
-    return root, int(match.group(1)), int(match.group(2))
+    # wm size may report both physical and override sizes; the last one is active.
+    width, height = map(int, matches[-1])
+    return root, width, height
 
 
 def buttons(root: ET.Element) -> list[ET.Element]:
