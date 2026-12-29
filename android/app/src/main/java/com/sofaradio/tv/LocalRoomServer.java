@@ -11,7 +11,6 @@ import fi.iki.elonen.NanoWSD;
 import java.io.File;
 import java.io.IOException;
 import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -27,7 +26,7 @@ public final class LocalRoomServer extends NanoWSD {
         void onClientsChanged();
     }
 
-    private static final long MAX_UPLOAD_BYTES = 100L * 1024L * 1024L;
+    private static final long MAX_UPLOAD_BYTES = RoomProtocolUtils.MAX_UPLOAD_BYTES;
     private final Context context;
     private final String roomToken;
     private final File musicDirectory;
@@ -78,12 +77,11 @@ public final class LocalRoomServer extends NanoWSD {
                     JSONObject message = new JSONObject(frame.getTextPayload());
                     String action = message.optString("action", "");
                     if ("hello".equals(action)) {
-                        clientNames.put(this, normalizeClientName(message.optString("name", "")));
+                        clientNames.put(this, RoomProtocolUtils.normalizeClientName(message.optString("name", "")));
                         listener.onClientsChanged();
                         return;
                     }
-                    if ("play".equals(action) || "pause".equals(action)
-                            || "next".equals(action) || "previous".equals(action)) {
+                    if (RoomProtocolUtils.isTransportAction(action)) {
                         diagnostics.info("remote_command." + action);
                         listener.onAction(action);
                     }
@@ -168,16 +166,16 @@ public final class LocalRoomServer extends NanoWSD {
             String tempPath = tempFiles.get("file");
             if (tempPath == null) return badRequest("No audio file received.");
             File tempFile = new File(tempPath);
-            if (!tempFile.isFile() || tempFile.length() <= 0 || tempFile.length() > MAX_UPLOAD_BYTES) {
+            if (!tempFile.isFile() || !RoomProtocolUtils.isValidUploadSize(tempFile.length())) {
                 tempFile.delete();
                 return badRequest("Invalid audio file size.");
             }
 
             String encodedName = session.getHeaders().get("x-file-name");
             String originalName = encodedName == null ? "audio-file" : URLDecoder.decode(encodedName, "UTF-8");
-            String safeName = sanitizeFileName(originalName);
+            String safeName = RoomProtocolUtils.sanitizeFileName(originalName);
             if (safeName.isEmpty()) safeName = "audio-file";
-            if (!isAudioExtension(safeName)) {
+            if (!RoomProtocolUtils.isAudioExtension(safeName)) {
                 tempFile.delete();
                 return badRequest("Unsupported audio extension.");
             }
@@ -220,30 +218,7 @@ public final class LocalRoomServer extends NanoWSD {
     }
 
     private boolean isAuthorized(String candidate) {
-        return candidate != null && constantTimeEquals(roomToken, candidate);
-    }
-
-    private static boolean constantTimeEquals(String a, String b) {
-        if (a == null || b == null) return false;
-        byte[] left = a.getBytes(StandardCharsets.UTF_8);
-        byte[] right = b.getBytes(StandardCharsets.UTF_8);
-        if (left.length != right.length) return false;
-        int diff = 0;
-        for (int i = 0; i < left.length; i++) diff |= left[i] ^ right[i];
-        return diff == 0;
-    }
-
-    private static String sanitizeFileName(String name) {
-        String base = name == null ? "" : name.replace('\\', '/');
-        base = base.substring(base.lastIndexOf('/') + 1);
-        return base.replaceAll("[^A-Za-z0-9А-Яа-яЁё._ -]", "_").trim();
-    }
-
-    private static boolean isAudioExtension(String name) {
-        String lower = name.toLowerCase(java.util.Locale.ROOT);
-        return lower.endsWith(".mp3") || lower.endsWith(".m4a") || lower.endsWith(".aac")
-                || lower.endsWith(".wav") || lower.endsWith(".ogg") || lower.endsWith(".flac")
-                || lower.endsWith(".opus") || lower.endsWith(".wma");
+        return candidate != null && RoomProtocolUtils.constantTimeEquals(roomToken, candidate);
     }
 
     private Response unauthorized() {
@@ -289,11 +264,4 @@ public final class LocalRoomServer extends NanoWSD {
         return names;
     }
 
-    private String normalizeClientName(String value) {
-        String name = value == null ? "" : value.replaceAll("[\\p{Cntrl}]", " ")
-                .replaceAll("\\s+", " ").trim();
-        if (name.isEmpty()) return "Устройство";
-        if (name.length() > 42) name = name.substring(0, 42).trim();
-        return name.isEmpty() ? "Устройство" : name;
-    }
 }
