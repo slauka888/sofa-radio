@@ -26,6 +26,13 @@ GITHUB_HOST = "github.com"
 GITHUB_API = "https://api.github.com"
 DIAGNOSTICS_REPOSITORY = "sofa-radio-diagnostics"
 MAX_GITHUB_UPLOAD = 15 * 1024 * 1024
+DEVICE_AUTH_URL_RE = re.compile(r"https://github\\.com/login/device(?:\\?[^\\s]*)?")
+
+
+def find_device_authorization_url(output_line: str) -> str | None:
+    """Extract the official GitHub device URL emitted by gh auth login."""
+    match = DEVICE_AUTH_URL_RE.search(output_line)
+    return match.group(0).rstrip(".,)") if match else None
 
 
 class GitHubSyncError(RuntimeError):
@@ -229,9 +236,8 @@ class GitHubDiagnosticsSync:
                 output.append(line.rstrip())
                 if len(output) > 80:
                     del output[:20]
-                match = re.search(r"https://github\.com/login/device(?:\?[^\s]*)?", line)
-                if match:
-                    url = match.group(0).rstrip(".,)")
+                url = find_device_authorization_url(line)
+                if url:
                     self.on_auth_status(
                         "Открываю GitHub в браузере. Одноразовый код уже скопирован; "
                         "вставь его на странице GitHub и подтверди доступ."
@@ -262,8 +268,6 @@ class GitHubDiagnosticsSync:
             raise GitHubSyncError(
                 "Время ожидания входа GitHub истекло. Нажми «Подключить GitHub» ещё раз."
             ) from error
-        finally:
-            pass
         reader.join(timeout=2)
         if process.stdout is not None:
             try:
