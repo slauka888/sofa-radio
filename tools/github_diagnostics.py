@@ -73,6 +73,8 @@ def build_contents_payload(data: bytes, filename: str, branch: str) -> dict[str,
             "локальная копия сохранена на компьютере."
         )
     safe_name = Path(filename).name
+    if safe_name != filename:
+        raise GitHubSyncError("Некорректный путь диагностического файла.")
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,180}", safe_name):
         raise GitHubSyncError("Некорректное имя диагностического файла.")
     if not branch or len(branch) > 120:
