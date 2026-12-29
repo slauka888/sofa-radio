@@ -1,6 +1,7 @@
 package com.sofaradio.tv;
 
 import android.app.Activity;
+import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
@@ -69,6 +70,7 @@ public final class AppUpdateHelper {
         this.preferences = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     public void onStart() {
         if (disposed || receiverRegistered) return;
         IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
