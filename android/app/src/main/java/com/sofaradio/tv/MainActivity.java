@@ -28,6 +28,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.ProgressBar;
 
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
@@ -54,6 +55,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
     private static final String CONNECT_URL = "https://slauka888.github.io/sofa-radio/connect/";
     private final ExecutorService diagnosticExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService receiverDiscoveryExecutor = Executors.newSingleThreadExecutor();
     private RoomHostService roomService;
     private boolean serviceBound;
     private boolean devicesPanelSelected;
@@ -235,17 +237,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         overviewPanel.addView(queueView);
 
         Button diagnosticsButton = button("Отправить диагностику на ПК");
-        diagnosticsButton.setOnClickListener(v -> {
-            android.content.SharedPreferences prefs = getSharedPreferences("debug_receiver", MODE_PRIVATE);
-            String savedHost = prefs.getString("host", null);
-            String savedPin = prefs.getString("pin", null);
-            if (savedHost != null && savedPin != null) sendDiagnosticsToPc(savedHost, savedPin);
-            else showDiagnosticsDialog();
-        });
-        diagnosticsButton.setOnLongClickListener(v -> {
-            showDiagnosticsDialog();
-            return true;
-        });
+        diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
         overviewPanel.addView(diagnosticsButton);
 
         TextView privacy = text("Комната работает отдельной системной службой и остаётся доступной после нажатия «Домой». При сворачивании приложения музыка ставится на паузу. Вся связь — только внутри домашней сети.", 13, Color.GRAY);
@@ -501,65 +493,78 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         return dot > 0 ? name.substring(0, dot) : name;
     }
 
-    private void showDiagnosticsDialog() {
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(22), dp(8), dp(22), 0);
-        TextView hint = text("Запусти Sofa Radio Debug Receiver на компьютере. Введи его локальный IPv4-адрес и код сопряжения из окна программы.", 14, Color.LTGRAY);
-        form.addView(hint);
-        EditText address = new EditText(this);
-        address.setSingleLine(true);
-        address.setInputType(InputType.TYPE_CLASS_TEXT);
-        address.setHint("IP компьютера, например 192.168.1.25");
-        form.addView(address);
-        EditText pin = new EditText(this);
-        pin.setSingleLine(true);
-        pin.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        pin.setHint("8-значный код из программы на ПК");
-        form.addView(pin);
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Передать диагностику по Wi-Fi")
-                .setView(form)
+    private void discoverDiagnosticsReceiver() {
+        ProgressBar spinner = new ProgressBar(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.HORIZONTAL);
+        content.setGravity(Gravity.CENTER_VERTICAL);
+        content.setPadding(dp(22), dp(12), dp(22), dp(12));
+        content.addView(spinner, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        TextView message = text("Ищем компьютеры с запущенным приёмником в домашней сети…", 15, Color.WHITE);
+        LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        messageParams.setMargins(dp(14), 0, 0, 0);
+        content.addView(message, messageParams);
+        AlertDialog searching = new AlertDialog.Builder(this)
+                .setTitle("Поиск компьютера")
+                .setView(content)
                 .setNegativeButton("Отмена", null)
-                .setPositiveButton("Отправить ZIP", null)
                 .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String host = address.getText().toString().trim();
-            String code = pin.getText().toString().trim().toUpperCase(Locale.ROOT);
-            if (!isPrivateIpv4(host)) {
-                address.setError("Нужен локальный IPv4, например 192.168.1.25");
-                return;
-            }
-            if (!code.matches("[A-F0-9]{8}")) {
-                pin.setError("Нужен 8-значный код из программы на ПК");
-                return;
-            }
-            getSharedPreferences("debug_receiver", MODE_PRIVATE).edit()
-                    .putString("host", host).putString("pin", code).apply();
-            dialog.dismiss();
-            sendDiagnosticsToPc(host, code);
+        java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
+        searching.setOnShowListener(ignored -> searching.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
+            cancelled.set(true);
+            searching.dismiss();
         }));
-        dialog.show();
-    }
+        searching.show();
 
-    private boolean isPrivateIpv4(String value) {
-        String[] parts = value.split("\\.");
-        if (parts.length != 4) return false;
-        int[] octets = new int[4];
-        try {
-            for (int i = 0; i < 4; i++) {
-                octets[i] = Integer.parseInt(parts[i]);
-                if (octets[i] < 0 || octets[i] > 255) return false;
+        receiverDiscoveryExecutor.execute(() -> {
+            java.util.List<DiagnosticsReceiverDiscovery.Receiver> receivers;
+            try {
+                receivers = DiagnosticsReceiverDiscovery.discover(this);
+            } catch (Exception error) {
+                receivers = new java.util.ArrayList<>();
             }
-        } catch (NumberFormatException error) {
-            return false;
-        }
-        return octets[0] == 10
-                || (octets[0] == 192 && octets[1] == 168)
-                || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31);
+            java.util.List<DiagnosticsReceiverDiscovery.Receiver> result = receivers;
+            runOnUiThread(() -> {
+                if (cancelled.get() || isFinishing()) return;
+                if (searching.isShowing()) searching.dismiss();
+                showDiagnosticsReceivers(result);
+            });
+        });
     }
 
-    private void sendDiagnosticsToPc(String host, String pin) {
+    private void showDiagnosticsReceivers(java.util.List<DiagnosticsReceiverDiscovery.Receiver> receivers) {
+        if (receivers.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Компьютер не найден")
+                    .setMessage("Запусти Sofa Radio Debug Receiver на компьютере и проверь, что он подключён к той же домашней сети. Если Windows спросит, разреши доступ для частной сети.")
+                    .setNegativeButton("Закрыть", null)
+                    .setPositiveButton("Искать снова", (dialog, which) -> discoverDiagnosticsReceiver())
+                    .show();
+            return;
+        }
+        if (receivers.size() == 1) {
+            confirmDiagnosticsReceiver(receivers.get(0));
+            return;
+        }
+        String[] names = new String[receivers.size()];
+        for (int i = 0; i < receivers.size(); i++) names[i] = receivers.get(i).displayName();
+        new AlertDialog.Builder(this)
+                .setTitle("Выбери компьютер")
+                .setItems(names, (dialog, which) -> confirmDiagnosticsReceiver(receivers.get(which)))
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    private void confirmDiagnosticsReceiver(DiagnosticsReceiverDiscovery.Receiver receiver) {
+        new AlertDialog.Builder(this)
+                .setTitle("Отправить диагностику?")
+                .setMessage("Найден компьютер «" + receiver.displayName() + "». Отправить на него технический ZIP по домашней сети?")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Отправить", (dialog, which) -> sendDiagnosticsToPc(receiver))
+                .show();
+    }
+    private void sendDiagnosticsToPc(DiagnosticsReceiverDiscovery.Receiver receiver) {
         if (roomService == null) {
             if (statusView != null) statusView.setText("Служба комнаты пока не подключена.");
             return;
@@ -572,7 +577,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
             HttpURLConnection connection = null;
             try {
                 diagnostics.exportZip(archive, summary);
-                URL url = new URL("http://" + host + ":8790/upload");
+                URL url = new URL("http://" + receiver.host + ":" + receiver.port + "/upload");
                 connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("POST");
                 connection.setConnectTimeout(7000);
@@ -581,7 +586,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
                 connection.setUseCaches(false);
                 connection.setFixedLengthStreamingMode(archive.length());
                 connection.setRequestProperty("Content-Type", "application/zip");
-                connection.setRequestProperty("X-Sofa-Pin", pin);
+                connection.setRequestProperty("X-Sofa-Pin", receiver.pin);
                 try (InputStream input = new FileInputStream(archive);
                      java.io.OutputStream output = connection.getOutputStream()) {
                     byte[] buffer = new byte[8192];
@@ -617,6 +622,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
             serviceBound = false;
         }
         roomService = null;
+        receiverDiscoveryExecutor.shutdownNow();
         diagnosticExecutor.shutdown();
         super.onDestroy();
     }
