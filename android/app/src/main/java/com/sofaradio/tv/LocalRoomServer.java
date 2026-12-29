@@ -29,6 +29,7 @@ public final class LocalRoomServer extends NanoWSD {
     public interface Listener {
         JSONObject snapshot();
         void onAction(String action);
+        void onQueueItemSelected(int index);
         void onUploaded(File file);
         void onClientsChanged();
     }
@@ -105,6 +106,16 @@ public final class LocalRoomServer extends NanoWSD {
                     if ("hello".equals(action)) {
                         clientNames.put(this, RoomProtocolUtils.normalizeClientName(message.optString("name", "")));
                         listener.onClientsChanged();
+                        return;
+                    }
+                    if ("play_index".equals(action)) {
+                        int index = message.optInt("index", -1);
+                        if (RoomProtocolUtils.isValidQueueIndex(index)) {
+                            diagnostics.info("remote_command.play_queue_item");
+                            listener.onQueueItemSelected(index);
+                        } else {
+                            diagnostics.warn("websocket.invalid_queue_selection");
+                        }
                         return;
                     }
                     if (RoomProtocolUtils.isTransportAction(action)) {
