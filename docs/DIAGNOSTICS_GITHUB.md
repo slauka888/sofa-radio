@@ -6,11 +6,13 @@ Sofa Radio keeps diagnostic collection local by default. The Android TV/phone se
 
 1. Start `SofaRadioDebugReceiver.exe` on the Windows computer.
 2. Click **Подключить GitHub**.
-3. The receiver starts the official GitHub CLI browser/device sign-in. The one-time code is copied to the clipboard. Sign in to the intended GitHub account in the browser and approve the requested access.
+3. The receiver starts the official GitHub CLI device sign-in and opens the GitHub authorization page in your default browser. The one-time code is copied to the clipboard; paste it into the page if GitHub asks, sign in to the intended account and approve the GitHub CLI access.
 4. The receiver creates or verifies a **private** repository named `sofa-radio-diagnostics` under that account.
 5. The receiver stores only the repository name and the auto-upload preference in its local settings. It never writes the GitHub access token into Sofa Radio settings or the Android app.
 
-GitHub CLI manages the sign-in session and uses the operating system credential store when available. Current GitHub CLI releases can use short-lived credentials and refresh them automatically. If a system credential store is unavailable, GitHub CLI documents that it may fall back to its own configuration file; the receiver itself does not copy the token there. The bundled executable is the official GitHub CLI release, verified by SHA-256 during the desktop build, and its MIT license is included.
+GitHub CLI manages the sign-in session and uses the operating system credential store when available. Current GitHub CLI releases can use short-lived credentials and refresh them automatically. If a system credential store is unavailable, GitHub CLI documents that it may fall back to its own configuration file; the receiver itself does not copy the token there.
+
+**Permission note:** GitHub CLI's OAuth authorization requests its standard `repo` scope (along with its other default scopes). GitHub defines `repo` broadly for private-repository access; this is not a GitHub permission restricted to only the new diagnostics repository. The Sofa Radio receiver itself is coded to read/write only the private `sofa-radio-diagnostics` repository and refuses public repositories, but the GitHub CLI credential remains authorized until you revoke it under [GitHub Settings → Applications](https://github.com/settings/applications). Review the consent screen before approving. The bundled executable is the official GitHub CLI release, verified by SHA-256 during the desktop build, and its MIT license is included.
 
 ## Upload behavior
 
