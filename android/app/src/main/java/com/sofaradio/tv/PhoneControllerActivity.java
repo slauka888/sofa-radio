@@ -522,10 +522,10 @@ public final class PhoneControllerActivity extends Activity {
                 int code = connection.getResponseCode();
                 if (code < 200 || code >= 300) throw new java.io.IOException("Receiver returned HTTP " + code);
                 diagnostics.info("phone.diagnostics_sent_to_pc");
-                setStatus("✓ Диагностика телефона отправлена на компьютер по Wi-Fi.");
+                setStatus("✓ Диагностика телефона отправлена на компьютер по домашней сети.");
             } catch (Exception error) {
                 diagnostics.error("phone.diagnostics_send_failed", error);
-                setStatus("Не удалось передать ZIP. Проверьте Wi-Fi, IP, код и Firewall ПК.");
+                setStatus("Не удалось передать ZIP. Проверьте, что компьютер и телефон в одной домашней сети и приёмник запущен.");
             } finally {
                 if (connection != null) connection.disconnect();
                 if (archive.exists()) archive.delete();
