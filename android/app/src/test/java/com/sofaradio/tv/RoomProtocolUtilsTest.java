@@ -85,6 +85,7 @@ public final class RoomProtocolUtilsTest {
     public void onlyPlaybackTransportActionsAreAccepted() {
         assertTrue(RoomProtocolUtils.isTransportAction("play"));
         assertTrue(RoomProtocolUtils.isTransportAction("pause"));
+        assertTrue(RoomProtocolUtils.isTransportAction("toggle"));
         assertTrue(RoomProtocolUtils.isTransportAction("next"));
         assertTrue(RoomProtocolUtils.isTransportAction("previous"));
         assertFalse(RoomProtocolUtils.isTransportAction("delete"));
