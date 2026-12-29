@@ -229,7 +229,7 @@ class GitHubDiagnosticsSync:
                 output.append(line.rstrip())
                 if len(output) > 80:
                     del output[:20]
-                match = re.search(r"https://github\\.com/login/device(?:\\?[^\\s]*)?", line)
+                match = re.search(r"https://github\.com/login/device(?:\?[^\s]*)?", line)
                 if match:
                     url = match.group(0).rstrip(".,)")
                     self.on_auth_status(
@@ -263,12 +263,13 @@ class GitHubDiagnosticsSync:
                 "Время ожидания входа GitHub истекло. Нажми «Подключить GitHub» ещё раз."
             ) from error
         finally:
-            if process.stdout is not None:
-                try:
-                    process.stdout.close()
-                except OSError:
-                    pass
+            pass
         reader.join(timeout=2)
+        if process.stdout is not None:
+            try:
+                process.stdout.close()
+            except OSError:
+                pass
         result = subprocess.CompletedProcess(
             command, return_code, "\\n".join(output), ""
         )
