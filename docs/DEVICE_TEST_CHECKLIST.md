@@ -19,7 +19,7 @@ This is a future manual test plan. No real-device checks are implied by this doc
 - [ ] Use Back to leave the app when no in-app dialog is open; use Home to go to the TV launcher.
 - [ ] If the TV remote has dedicated media keys, verify Play, Pause, Play/Pause, Next and Previous control the room while Sofa Radio TV is open.
 
-## 2. TV dashboard and universal QR
+## 3. TV dashboard and universal QR
 
 - [ ] Open the **Устройства** tab with the TV remote.
 - [ ] Confirm one QR is displayed and points to the GitHub Pages connection page.
@@ -32,7 +32,7 @@ This is a future manual test plan. No real-device checks are implied by this doc
 - [ ] Confirm Android still presents its normal unknown-app/install confirmation.
 - [ ] Confirm iPhone displays the current App Store/TestFlight availability message.
 
-## 3. Background behavior
+## 4. Background behavior
 
 - [ ] Connect one phone controller and confirm it shows the TV as connected.
 - [ ] Start local audio playback.
@@ -42,7 +42,7 @@ This is a future manual test plan. No real-device checks are implied by this doc
 - [ ] Reopen Sofa Radio TV and confirm queue, current track and connected-client count are still visible.
 - [ ] Expected TV log: `playback.paused_when_tv_app_backgrounded`; there should be no `room_service.stopping` or server-stop event during a normal Home transition.
 
-## 3. Android phone automatic discovery
+## 5. Android phone automatic discovery
 
 - [ ] Install the same APK on an Android phone.
 - [ ] Connect TV and phone to the same trusted, non-guest home LAN (phone over Wi-Fi; TV over Wi-Fi or Ethernet).
@@ -52,7 +52,7 @@ This is a future manual test plan. No real-device checks are implied by this doc
 - [ ] Expected phone logs include `phone.mdns_start_requested`, `mdns.phone_service_registered`, `mdns.tv_discovery_started`, `mdns.tv_service_found`, `mdns.tv_service_resolved` and `phone.controller_page_loaded`.
 - [ ] Expected TV log includes `mdns.phone_discovered`.
 
-## 4. iPhone automatic discovery
+## 6. iPhone automatic discovery
 
 - [ ] Build and sign the iOS app in Xcode on a Mac.
 - [ ] Install it on an iPhone/iPad and approve the Local Network permission.
@@ -60,15 +60,18 @@ This is a future manual test plan. No real-device checks are implied by this doc
 - [ ] Confirm the controller page loads from the TV's local address.
 - [ ] Confirm the TV discovers the iOS controller service.
 
-## 5. Queue, upload and playback
+## 7. Queue, upload and playback
 
 - [ ] Add one small audio file from a phone.
 - [ ] Confirm it appears in the TV queue and on all connected controllers.
 - [ ] Start, pause, skip forward and skip backward from the phone.
+- [ ] Pause a playing track, wait briefly, then press Play; playback resumes from the paused position rather than restarting the file.
+- [ ] Send Home while a track is still preparing; it must not start later while the TV app remains in the background.
+- [ ] Let a track finish; the next item starts only while playback remains requested. Pause around the transition and confirm no unexpected auto-start.
 - [ ] Confirm the TV log contains the matching `remote_command.*`, `audio.uploaded`, `queue.track_added` and `playback.track_prepared` events.
 - [ ] Confirm the audio file remains on the TV and plays with Wi-Fi internet access disabled, as long as the local Wi-Fi LAN remains active.
 
-## 6. Diagnostics
+## 8. Diagnostics
 
 - [ ] Run the desktop debug receiver.
 - [ ] Pair the TV with its local IP and PIN.
@@ -76,10 +79,9 @@ This is a future manual test plan. No real-device checks are implied by this doc
 - [ ] Attach the ZIP to the development conversation for review.
 - [ ] Confirm the ZIP does not contain audio, track names, room tokens or local IP addresses.
 
-## 7. Network edge cases
+## 9. Network edge cases
 
 - [ ] Repeat TV-host discovery with the TV connected by Ethernet and the phone connected by Wi-Fi to the same LAN.
-
 - [ ] Later, separately verify Wi-Fi loss and recovery.
 - [ ] Later, verify a router with multicast/client isolation disabled and enabled.
 - [ ] Record whether mDNS returns after changing Wi-Fi or restarting the router.
