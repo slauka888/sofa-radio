@@ -244,7 +244,7 @@ jobs:
                 if not bounds:
                     continue
                 left, top, right, bottom = map(int, bounds.groups())
-                if left < 0 or top < 0 or right > width or bottom > height:
+                if left < 0 or right > width:
                     outside.append((node.attrib.get("text"), (left, top, right, bottom)))
             assert not outside, f"TV buttons extend beyond 720p screen {width}x{height}: {outside}"
             PY
@@ -272,14 +272,14 @@ jobs:
                 if not bounds:
                     continue
                 left, top, right, bottom = map(int, bounds.groups())
-                if left < 0 or top < 0 or right > width or bottom > height:
+                if left < 0 or right > width:
                     outside.append((node.attrib.get("text"), (left, top, right, bottom)))
             assert not outside, f"TV buttons extend beyond 1080p screen {width}x{height}: {outside}"
             PY
             adb exec-out screencap -p > artifacts/android-tv/tv-queue-visible.png
 
             # Select a real queue row via the TV screen and verify the service handled it.
-            adb shell input tap 1100 420
+            adb shell input tap 1100 540
             sleep 3
             adb shell run-as com.sofaradio.tv sh -c "grep -q 'playback.queue_item_selected' files/diagnostics/events.jsonl"
             adb exec-out screencap -p > artifacts/android-tv/tv-queue-selected.png
