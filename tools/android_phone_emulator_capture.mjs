@@ -45,6 +45,12 @@ async function waitForEvent(eventName, timeoutMs) {
     }
     await delay(1000);
   }
+  if (eventName === 'phone.controller_queue_opened') {
+    const xml = dumpWindowHierarchy();
+    if (xml) fs.writeFileSync(path.join(output, 'phone-system-window-debug.xml'), xml, 'utf8');
+  }
+  const lastLog = (() => { try { return readDiagnostics(); } catch { return '(diagnostics file unavailable)'; } })();
+  fs.writeFileSync(path.join(output, 'phone-diagnostics-timeout-debug.txt'), lastLog, 'utf8');
   throw new Error('Timed out waiting for local diagnostics event: ' + eventName);
 }
 
@@ -80,6 +86,38 @@ function verifyPhoneActivity() {
   }
 }
 
+function dumpWindowHierarchy() {
+  try {
+    adb(['shell', 'uiautomator', 'dump', '/sdcard/sofa-window.xml'], { timeout: 20000 });
+    return adb(['shell', 'cat', '/sdcard/sofa-window.xml'], { timeout: 10000 });
+  } catch {
+    return '';
+  }
+}
+
+async function dismissEmulatorSystemDialogs() {
+  const xml = dumpWindowHierarchy();
+  const launcherNotResponding = xml.includes("Pixel Launcher isn't responding")
+    || xml.includes('Pixel Launcher не отвечает');
+  if (!launcherNotResponding) return false;
+
+  const nodes = xml.match(/<node\\b[^>]*>/g) || [];
+  const waitNode = nodes.find(node => /text="(?:Wait|Подождать|Ожидать)"/.test(node));
+  const bounds = waitNode && waitNode.match(/bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"/);
+  if (!bounds) {
+    fs.writeFileSync(path.join(output, 'phone-system-dialog.xml'), xml, 'utf8');
+    throw new Error('Launcher ANR dialog appeared but its Wait button could not be located.');
+  }
+
+  const x = Math.round((Number(bounds[1]) + Number(bounds[3])) / 2);
+  const y = Math.round((Number(bounds[2]) + Number(bounds[4])) / 2);
+  adb(['shell', 'input', 'tap', String(x), String(y)]);
+  await delay(1500);
+  verifyPhoneActivity();
+  console.log('Dismissed emulator launcher ANR prompt using its Wait button.');
+  return true;
+}
+
 async function main() {
   const apk = path.resolve('artifacts/apk/app-debug.apk');
   if (!fs.existsSync(apk)) throw new Error('Debug APK is missing: ' + apk);
@@ -101,6 +139,7 @@ async function main() {
   await delay(1500); // Let Chromium/WebView finish its first visual commit.
   screenshot('phone-webview-controller.png', 100000);
 
+  await dismissEmulatorSystemDialogs();
   const { width, height } = parseDisplaySize();
   const density = parseDensity();
   const queueTapY = height - Math.round(68 * density / 160);
