@@ -234,6 +234,7 @@ class App:
         self.root = root
         self.receiver = ReceiverState()
         self.github = GitHubDiagnosticsSync()
+        self.github.on_auth_status = lambda text: self.root.after(0, self.set_github_status, text)
         self.latest_file: Path | None = None
         self.github_thread: threading.Thread | None = None
         self.enable_auto_after_connect = False
@@ -241,8 +242,8 @@ class App:
         self.receiver.on_saved = lambda path: self.root.after(0, self.saved, path)
         self.receiver.on_error = lambda text: self.root.after(0, self.set_status, text)
         self.root.title("Sofa Radio — локальный приёмник диагностики")
-        self.root.geometry("620x460")
-        self.root.minsize(540, 420)
+        self.root.geometry("700x560")
+        self.root.minsize(620, 520)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
 
         wrap = ttk.Frame(root, padding=22)
@@ -352,12 +353,16 @@ class App:
             self.github_button.config(text="Подключить GitHub")
             self.github_upload_button.config(state="disabled")
 
+    def set_github_status(self, value: str) -> None:
+        if self.root.winfo_exists():
+            self.github_status.config(text=value)
+
     def connect_github(self) -> None:
         if self.github_thread is not None and self.github_thread.is_alive():
             return
         self.github_button.config(state="disabled")
         self.github_status.config(
-            text="Открываю официальный вход GitHub в браузере. Одноразовый код скопирован в буфер обмена…"
+            text="Открываю официальный GitHub. Код входа копируется автоматически — вставь его на странице и подтверди доступ."
         )
 
         def worker() -> None:
