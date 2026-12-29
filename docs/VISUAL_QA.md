@@ -30,8 +30,8 @@ TV-host diagnostics remain the source for authoritative room events such as actu
 2. The native phone discovery screen is condensed to two primary actions. An Android phone emulator screenshot confirms the compact layout; after a TV is discovered, the onboarding panel hides and the embedded remote takes the full viewport. A main-page load error returns to discovery. Still verify the connected WebView inside Android WebView against a real TV.
 3. The connected phone controller is now also exercised inside Android WebView using a fixed debug-only URL (10.0.2.2:8765 and a CI token) with a local fake TV room. CI verifies the WebSocket-connected diagnostics event, opens the queue and checks the corresponding local event. This does not change release behavior or permit arbitrary debug URLs.
 4. The TV Overview has been changed to a two-column layout: playback/transport/actions on the left and a separately scrollable queue on the right. The queue now has D-pad focus with a visible focus border. Review the latest Android TV emulator screenshots at 1080p, then validate navigation on an actual remote. The Devices panel QR card has also been shortened slightly.
-4. Review the desktop diagnostics receiver's Windows interface and error/confirmation states.
-5. Review iOS screens separately after Android interactions stabilize.
+5. Review the desktop diagnostics receiver's Windows interface and error/confirmation states.
+6. Review iOS screens separately after Android interactions stabilize.
 
 ## Device checks that CI cannot replace
 
