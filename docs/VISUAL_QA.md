@@ -27,8 +27,8 @@ TV-host diagnostics remain the source for authoritative room events such as actu
 ## Visual work still to do
 
 1. Refine the compact phone remote after reviewing its five-width screenshot set; the current checks use Chromium with a mocked room state. Validate font scaling, touch behavior and WebView differences on a real Android device.
-2. The native phone discovery screen has been condensed to two primary actions. After a TV is discovered, the onboarding panel now hides and the embedded remote takes the full viewport; a main-page load error returns to discovery. Verify the updated screen in the Android phone emulator artifact.
-3. Review and polish the Android TV Overview and Devices layouts; the first emulator screenshots show the queue below the initial 1080p viewport. Make key playback/queue state easier to see and keep all content navigable with D-pad focus.
+2. The native phone discovery screen is condensed to two primary actions. An Android phone emulator screenshot confirms the compact layout; after a TV is discovered, the onboarding panel hides and the embedded remote takes the full viewport. A main-page load error returns to discovery. Still verify the connected WebView inside Android WebView against a real TV.
+3. The TV Overview has been changed to a two-column layout: playback/transport/actions on the left and a separately scrollable queue on the right. The queue now has D-pad focus with a visible focus border. Review the next Android TV emulator screenshots at 1080p, then validate navigation on an actual remote. The Devices panel QR card has also been shortened slightly.
 4. Review the desktop diagnostics receiver's Windows interface and error/confirmation states.
 5. Review iOS screens separately after Android interactions stabilize.
 
@@ -40,5 +40,16 @@ TV-host diagnostics remain the source for authoritative room events such as actu
 - File transfer from phone to TV and the explicit desktop diagnostics upload flow.
 - Wi-Fi loss/recovery, app restart, TV restart and queue persistence.
 - Actual remote-control D-pad, overscan, font scaling and touch targets.
+
+## Current implementation status
+
+- [x] Compact browser controller with responsive screenshot checks.
+- [x] Privacy-safe WebView event allow-list connected to local phone diagnostics.
+- [x] Condensed phone discovery screen; controller fills the screen after discovery.
+- [x] TV Overview changed to side-by-side playback and queue layout; queue is D-pad focusable and scrollable.
+- [x] GitHub Actions Android TV and phone emulator screenshot jobs.
+- [ ] Connected-phone WebView visual test inside Android emulator with a live test room.
+- [ ] End-to-end diagnostics upload from phone to desktop receiver and explicit private-repository upload.
+- [ ] Physical TV/phone smoke tests and actual remote D-pad checks.
 
 No release should be made based only on screenshots or successful compilation.
