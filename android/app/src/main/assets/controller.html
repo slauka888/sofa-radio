@@ -76,11 +76,35 @@ input[type=file]{width:100%;margin-top:10px;color:var(--muted)}.hint{font-size:1
       row.append(number,name);queue.append(row);
     });
   }
+  function getDeviceName(){
+    const key='sofa-radio-device-name';
+    try{
+      const saved=localStorage.getItem(key);
+      if(saved)return saved;
+    }catch(e){}
+    const ua=navigator.userAgent||'';
+    let name='Браузер · Пульт';
+    if(/Android/i.test(ua)){
+      const match=ua.match(/Android[^;]*;\s*([^;)]*)/i);
+      const model=match&&match[1]?match[1].replace(/Build\/.*/i,'').trim():'';
+      name=model&&!/^wv$/i.test(model)?'Android · '+model:'Android · Телефон';
+    }else if(/iPhone/i.test(ua)){
+      name='iPhone · Пульт';
+    }else if(/iPad/i.test(ua)){
+      name='iPad · Пульт';
+    }
+    try{localStorage.setItem(key,name)}catch(e){}
+    return name;
+  }
   function connect(){
     if(!token){status.textContent='Нет кода комнаты';return}
     const scheme=location.protocol==='https:'?'wss://':'ws://';
     socket=new WebSocket(scheme+location.host+'/ws?token='+encodeURIComponent(token));
-    socket.onopen=function(){setOnline(true);message.textContent='Подключено напрямую к телевизору.'};
+    socket.onopen=function(){
+      setOnline(true);
+      message.textContent='Подключено напрямую к телевизору.';
+      socket.send(JSON.stringify({action:'hello',name:getDeviceName()}));
+    };
     socket.onmessage=function(event){
       try{const payload=JSON.parse(event.data);if(payload.type==='state')draw(payload.state)}
       catch(e){message.textContent='Получено некорректное состояние комнаты.'}
