@@ -675,7 +675,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
             try {
                 diagnostics.exportZip(archive, summary);
                 URL url = new URL("http://" + receiver.host + ":" + receiver.port + "/upload");
-                connection = (HttpURLConnection) url.openConnection();
+                connection = (HttpURLConnection) receiver.network.openConnection(url);
                 connection.setRequestMethod("POST");
                 connection.setConnectTimeout(7000);
                 connection.setReadTimeout(20000);
