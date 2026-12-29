@@ -107,6 +107,22 @@ jobs:
           test -s release/sofa-radio.apk
           rm -f android/app/sofa-radio-release.jks
 
+
+      - name: Verify APK signature and package metadata
+        env:
+          EXPECTED_CERT_SHA256: "9B:E6:52:00:44:BB:98:D8:C1:34:3C:6C:C2:BB:D8:86:7D:97:C7:20:63:6E:EA:56:7B:9E:FB:F1:62:51:83:31"
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        shell: bash
+        run: |
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$APKSIGNER" verify --verbose --print-certs release/sofa-radio.apk | tee /tmp/sofa-radio-signature.txt
+          grep -iF "$EXPECTED_CERT_SHA256" /tmp/sofa-radio-signature.txt
+          BADGING="$("$AAPT" dump badging release/sofa-radio.apk)"
+          grep -F "package: name='com.sofaradio.tv'" <<< "$BADGING"
+          VERSION="${RELEASE_TAG#v}"
+          grep -F "versionName='$VERSION'" <<< "$BADGING"
+
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
         with:
