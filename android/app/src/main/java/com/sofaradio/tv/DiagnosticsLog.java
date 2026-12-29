@@ -86,7 +86,7 @@ public final class DiagnosticsLog {
         try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(target))) {
             if (summary != null) {
                 zip.putNextEntry(new ZipEntry("diagnostics.json"));
-                zip.write(summary.toString(2).getBytes(StandardCharsets.UTF_8));
+                zip.write(summary.toString().getBytes(StandardCharsets.UTF_8));
                 zip.closeEntry();
             }
             addFile(zip, currentLog, "events.jsonl");
