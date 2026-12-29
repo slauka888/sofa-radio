@@ -90,6 +90,14 @@ websocketServer.on('connection', websocket => {
       state.currentTrack = state.queue[state.currentIndex].title;
       sendState(websocket);
     }
+    if (message.action === 'play_index' && Number.isInteger(message.index)
+        && message.index >= 0 && message.index < state.queue.length) {
+      state.currentIndex = message.index;
+      state.currentTrack = state.queue[state.currentIndex].title;
+      state.playing = true;
+      state.playbackRequested = true;
+      sendState(websocket);
+    }
   });
   websocket.on('close', () => console.log('preview.websocket.closed'));
 });
