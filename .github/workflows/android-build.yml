@@ -200,6 +200,7 @@ jobs:
             adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.MainActivity'
             adb exec-out screencap -p > artifacts/android-tv/tv-overview-720p.png
             python3 tools/android_tv_emulator_qa.py check-bounds 1280
+            python3 tools/android_tv_emulator_qa.py check-primary-visible
 
             adb shell wm size 1920x1080
             adb shell am force-stop com.sofaradio.tv
