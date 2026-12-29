@@ -2,17 +2,13 @@
 
 A stable Android signing key is required before publishing the APK used by the TV's universal QR. Android only permits in-place updates when the installed APK and the new APK are signed with the same key. The release key is private and must never be committed to this repository or sent in a chat.
 
-## 1. Generate the keystore on your own computer
+## 1. Use the generated permanent keystore
 
-Install a JDK, then run:
+A permanent release keystore has already been generated for Sofa Radio. Download the file \`sofa-radio-release.jks\` supplied with the setup handoff and keep at least two secure backups outside the Git repository.
 
-\`\`\`bash
-keytool -genkeypair -v -keystore sofa-radio-release.jks -storetype JKS -alias sofa-radio -keyalg RSA -keysize 2048 -validity 10000
-\`\`\`
+The matching base64 value and passwords are in the separate \`sofa-radio-github-actions-secrets.txt\` setup file. Do not regenerate the keystore: a different key would have a different certificate fingerprint and would no longer match the generated Actions secrets or the App Links association file.
 
-Keytool prompts for a keystore password and certificate details. Set and securely save the keystore password and the key password. For simplicity, the key password may be the same as the keystore password.
-
-Keep two secure backups of \`sofa-radio-release.jks\`. Losing this key means Android will no longer allow an in-place update of this application.
+Losing the keystore means Android will no longer allow in-place updates signed by this key.
 
 ## 2. Add repository Actions secrets
 
