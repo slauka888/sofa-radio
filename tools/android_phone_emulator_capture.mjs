@@ -101,9 +101,9 @@ async function dismissEmulatorSystemDialogs() {
     || xml.includes('Pixel Launcher не отвечает');
   if (!launcherNotResponding) return false;
 
-  const nodes = xml.match(/<node\\b[^>]*>/g) || [];
+  const nodes = xml.match(/<node\b[^>]*>/g) || [];
   const waitNode = nodes.find(node => /text="(?:Wait|Подождать|Ожидать)"/.test(node));
-  const bounds = waitNode && waitNode.match(/bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"/);
+  const bounds = waitNode && waitNode.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
   if (!bounds) {
     fs.writeFileSync(path.join(output, 'phone-system-dialog.xml'), xml, 'utf8');
     throw new Error('Launcher ANR dialog appeared but its Wait button could not be located.');
@@ -148,7 +148,7 @@ async function main() {
   events = await waitForEvent('phone.controller_queue_opened', 10000);
   await delay(1200); // Wait for the bottom-sheet max-height transition to finish.
   events = readDiagnostics();
-  const queueTransitions = events.split(/\\r?\\n/).filter(Boolean)
+  const queueTransitions = events.split(/\r?\n/).filter(Boolean)
     .map(line => JSON.parse(line))
     .filter(row => row.event === 'phone.controller_queue_opened' || row.event === 'phone.controller_queue_closed');
   if (queueTransitions.length === 0 || queueTransitions[queueTransitions.length - 1].event !== 'phone.controller_queue_opened') {

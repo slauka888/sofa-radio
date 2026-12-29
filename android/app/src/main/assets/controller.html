@@ -47,8 +47,12 @@ button:focus-visible {
   outline-offset: 3px;
 }
 .app-shell {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-width: 560px;
+  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0 auto;
   padding: max(18px, env(safe-area-inset-top)) 18px 124px;
 }
@@ -109,6 +113,7 @@ button:focus-visible {
   text-transform: uppercase;
 }
 .player-card {
+  margin-block: auto;
   padding: 20px;
   border: 1px solid rgba(91, 87, 119, .44);
   border-radius: var(--radius-card);
