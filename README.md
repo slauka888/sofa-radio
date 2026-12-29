@@ -36,10 +36,10 @@ The same Android app package opens the TV room host on Android TV and the auto-d
 
 - Debug builds: use the **Build Sofa Radio Android TV** workflow and download `sofa-radio-tv-debug`.
 - Public install link: `https://github.com/slauka888/sofa-radio/releases/latest/download/sofa-radio.apk`.
-- Release workflow: push a version tag such as `v0.4.0`; **Publish Sofa Radio Android APK** builds a signed APK and attaches it to a GitHub Release under the stable filename `sofa-radio.apk`.
+- Release workflow: push a version tag such as `v0.5.0`; **Publish Sofa Radio Android APK** builds a signed APK and attaches it to a GitHub Release under the stable filename `sofa-radio.apk`.
 - The TV displays one universal QR in its **Устройства** tab. The connection page opens the installed Android app or falls back to the direct APK download. Android still requires its normal user confirmation to install a sideloaded APK.
 
-The public `v0.3.0` release already exists. Future APKs must keep using the same private signing keystore so Android can install them as updates without deleting the app's private music and queue data. The release workflow checks the signing certificate, package name and version before publishing. See [the Android release guide](docs/ANDROID_RELEASE_SIGNING.md); never commit or regenerate the private keystore.
+The public `v0.3.0` and `v0.4.0` releases already exist. Future APKs must keep using the same private signing keystore so Android can install them as updates without deleting the app's private music and queue data. The release workflow checks the signing certificate, package name and version before publishing. See [the Android release guide](docs/ANDROID_RELEASE_SIGNING.md); never commit or regenerate the private keystore.
 
 ### Native iOS controller
 
