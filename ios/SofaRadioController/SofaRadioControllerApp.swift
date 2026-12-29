@@ -100,9 +100,9 @@ final class RoomDiscovery: NSObject, ObservableObject, NetServiceBrowserDelegate
 
     private func publishPhonePresence(port: Int32) {
         guard port > 0, phoneService == nil else { return }
-        let name = "Sofa-Radio-iOS-" + UUID().uuidString.prefix(6)
+        let name = "Sofa-Radio-iOS-" + String(UUID().uuidString.prefix(6))
         let service = NetService(domain: "local.", type: "_sofaradio-controller._tcp.",
-                                 name: String(name), port: port)
+                                 name: name, port: port)
         let txt = NetService.data(fromTXTRecord: ["protocol": Data("1".utf8)])
         service.setTXTRecord(txt)
         service.delegate = self
