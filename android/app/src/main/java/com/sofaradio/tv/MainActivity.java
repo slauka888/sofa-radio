@@ -73,6 +73,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     private LinearLayout devicesPanel;
     private Button overviewTab;
     private Button devicesTab;
+    private Button nextTrackButton;
     private String lastQrUrl = "";
     private AppUpdateHelper appUpdateHelper;
     private boolean openingVisualizer;
@@ -293,6 +294,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         Button play = button("▶  Играть / Пауза", true);
         play.setOnClickListener(v -> { if (roomService != null) roomService.togglePlayback(); });
         Button next = button("Далее  ⏭", false);
+        nextTrackButton = next;
         next.setContentDescription("Следующий трек");
         next.setOnClickListener(v -> { if (roomService != null) roomService.nextTrack(); });
         LinearLayout.LayoutParams transportParams = new LinearLayout.LayoutParams(0, dp(58), 1f);
@@ -377,7 +379,6 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         queueList.setOrientation(LinearLayout.VERTICAL);
         queueScroll.addView(queueList, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
-        next.setNextFocusRightId(queueScroll.getId());
         queueCard.addView(queueScroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -641,6 +642,10 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
             params.setMargins(0, 0, 0, dp(6));
             queueList.addView(track, params);
+            if (index == 0 && nextTrackButton != null) {
+                nextTrackButton.setNextFocusRightId(track.getId());
+                track.setNextFocusLeftId(nextTrackButton.getId());
+            }
             if (index == focusedIndex) track.post(track::requestFocus);
         }
     }
