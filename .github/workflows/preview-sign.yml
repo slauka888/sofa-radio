@@ -47,24 +47,45 @@ jobs:
           RUN_JSON="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID")"
           echo "$RUN_JSON" | jq -e '
             .path == ".github/workflows/android-build.yml" and
-            .event == "pull_request" and
             .status == "completed" and
             .conclusion == "success" and
             .head_repository.full_name == .repository.full_name and
-            .head_repository.full_name == "slauka888/sofa-radio" and
-            (.pull_requests | length) > 0
+            .head_repository.full_name == "slauka888/sofa-radio"
           ' >/dev/null
 
-          PR_NUMBER="$(echo "$RUN_JSON" | jq -r '.pull_requests[0].number')"
+          RUN_EVENT="$(echo "$RUN_JSON" | jq -r '.event')"
           HEAD_SHA="$(echo "$RUN_JSON" | jq -r '.head_sha')"
           RUN_NUMBER="$(echo "$RUN_JSON" | jq -r '.run_number')"
-          PR_JSON="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
-          echo "$PR_JSON" | jq -e --arg sha "$HEAD_SHA" '
-            .state == "open" and
-            .base.ref == "main" and
-            .head.repo.full_name == "slauka888/sofa-radio" and
-            .head.sha == $sha
-          ' >/dev/null
+          PR_NUMBER=""
+          if [ "$RUN_EVENT" = "pull_request" ]; then
+            PR_NUMBER="$(echo "$RUN_JSON" | jq -r '.pull_requests[0].number // empty')"
+            if [ -z "$PR_NUMBER" ]; then
+              echo "::error::The selected PR CI run has no pull request metadata."
+              exit 1
+            fi
+            PR_JSON="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+            echo "$PR_JSON" | jq -e --arg sha "$HEAD_SHA" '
+              .state == "open" and
+              .base.ref == "main" and
+              .head.repo.full_name == "slauka888/sofa-radio" and
+              .head.sha == $sha and
+              .changed_files <= 100
+            ' >/dev/null
+
+            FILES_JSON="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100")"
+            if echo "$FILES_JSON" | jq -e 'any(.[]; .filename == ".github/workflows/android-build.yml" or .filename == ".github/workflows/preview-sign.yml" or .filename == ".github/workflows/release-android.yml")' >/dev/null; then
+              echo "::error::This PR changes a CI or signing workflow. Merge it first, then run Android CI on main before requesting a signed preview."
+              exit 1
+            fi
+          elif [ "$RUN_EVENT" = "push" ] || [ "$RUN_EVENT" = "workflow_dispatch" ]; then
+            echo "$RUN_JSON" | jq -e '
+              .head_branch == "main" and
+              .head_repository.full_name == "slauka888/sofa-radio"
+            ' >/dev/null
+          else
+            echo "::error::Only a successful PR CI run without workflow changes, or a successful main-branch CI run, can be signed."
+            exit 1
+          fi
 
           if [ "$RUN_NUMBER" -lt 1 ] || [ "$RUN_NUMBER" -gt 9998 ]; then
             echo "::error::CI run number is outside the reserved preview build range."
@@ -131,6 +152,7 @@ jobs:
           EXPECTED_VERSION_CODE: ${{ needs.validate-candidate.outputs.version_code }}
           EXPECTED_RUN_ID: ${{ inputs.ci_run_id }}
           EXPECTED_HEAD_SHA: ${{ needs.validate-candidate.outputs.head_sha }}
+          SOURCE_PR_NUMBER: ${{ needs.validate-candidate.outputs.pr_number }}
         run: |
           set -euo pipefail
           CANDIDATE="candidate/sofa-radio-preview-unsigned.apk"
@@ -197,7 +219,11 @@ jobs:
           SIGNED_SHA256="$(sha256sum release/sofa-radio.apk | cut -d ' ' -f 1)"
           {
             echo "Preview: $EXPECTED_VERSION_NAME"
-            echo "PR: #${{ needs.validate-candidate.outputs.pr_number }}"
+            if [ -n "$SOURCE_PR_NUMBER" ]; then
+              echo "Source PR: #$SOURCE_PR_NUMBER"
+            else
+              echo "Source branch: main"
+            fi
             echo "Source commit: $EXPECTED_HEAD_SHA"
             echo "Successful CI run: $EXPECTED_RUN_ID"
             echo "APK SHA-256: $SIGNED_SHA256"

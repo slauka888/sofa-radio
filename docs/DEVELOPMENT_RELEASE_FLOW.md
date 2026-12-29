@@ -63,7 +63,7 @@ Neither artifact is a user-installable update.
 6. The package ID, versionName and versionCode match the expected values.
 7. The signed APK certificate matches the existing production certificate.
 
-Only after these checks does the workflow sign the prebuilt APK and publish it as a GitHub pre-release. The signing job does not check out or run scripts from the PR branch; PR code is treated only as APK input. The production key is exposed only to a job referencing the protected `sofa-radio-signing` Environment.
+Only after these checks does the workflow sign the prebuilt APK and publish it as a GitHub pre-release. It accepts successful `push` or `workflow_dispatch` CI runs from `main` for this bootstrap case; feature-branch workflow changes cannot self-certify their own tests. The signing job does not check out or run scripts from the PR branch; PR code is treated only as APK input. The production key is exposed only to a job referencing the protected `sofa-radio-signing` Environment.
 
 ## 6. Required one-time GitHub settings
 
