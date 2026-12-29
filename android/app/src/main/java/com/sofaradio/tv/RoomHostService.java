@@ -88,7 +88,8 @@ public final class RoomHostService extends Service {
         loadOrCreateRoomToken();
         restoreQueue();
         startLocalRoom();
-        startNsdDiscovery();
+        if (server != null) startNsdDiscovery();
+        else diagnostics.warn("mdns.skipped_without_room_server");
     }
 
     @Override
