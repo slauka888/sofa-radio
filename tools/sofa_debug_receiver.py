@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sofa Radio local diagnostics receiver. Standard library only; no internet calls."""
+"""Sofa Radio local diagnostics receiver with optional, explicit private GitHub sync."""
 
 from __future__ import annotations
 
@@ -17,6 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import tkinter as tk
 from tkinter import messagebox, ttk
+
+from github_diagnostics import GitHubDiagnosticsSync, GitHubSyncError
 
 PORT = 8790
 DISCOVERY_PORT = 8791
@@ -231,6 +233,11 @@ class App:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.receiver = ReceiverState()
+        self.github = GitHubDiagnosticsSync()
+        self.latest_file: Path | None = None
+        self.github_thread: threading.Thread | None = None
+        self.enable_auto_after_connect = False
+        self.auto_github_upload_var = tk.BooleanVar(value=self.github.auto_upload)
         self.receiver.on_saved = lambda path: self.root.after(0, self.saved, path)
         self.receiver.on_error = lambda text: self.root.after(0, self.set_status, text)
         self.root.title("Sofa Radio — локальный приёмник диагностики")
@@ -266,6 +273,29 @@ class App:
         self.start_button.pack(side="left", padx=(0, 8))
         ttk.Button(buttons, text="Открыть папку", command=self.open_folder).pack(side="left")
 
+        github_frame = ttk.LabelFrame(wrap, text="Приватный GitHub-репозиторий", padding=10)
+        github_frame.pack(fill="x", pady=(6, 4))
+        github_actions = ttk.Frame(github_frame)
+        github_actions.pack(fill="x")
+        self.github_button = ttk.Button(
+            github_actions, text="Подключить GitHub", command=self.connect_github
+        )
+        self.github_button.pack(side="left", padx=(0, 8))
+        self.github_upload_button = ttk.Button(
+            github_actions, text="Отправить последний ZIP", command=self.upload_latest_to_github,
+            state="disabled",
+        )
+        self.github_upload_button.pack(side="left")
+        ttk.Checkbutton(
+            github_frame,
+            text="Автоматически отправлять каждый новый ZIP после получения",
+            variable=self.auto_github_upload_var,
+            command=self.on_auto_upload_toggle,
+        ).pack(anchor="w", pady=(8, 2))
+        self.github_status = ttk.Label(github_frame, text="")
+        self.github_status.pack(anchor="w", pady=(4, 0))
+        self.update_github_controls()
+
         ttk.Label(wrap, text=f"Папка сохранения: {SAVE_DIR}", wraplength=560).pack(anchor="w", pady=5)
         self.status = ttk.Label(wrap, text="Приёмник остановлен.")
         self.status.pack(anchor="w", pady=(16, 4))
@@ -288,8 +318,12 @@ class App:
         self.status.config(text=value)
 
     def saved(self, path: Path) -> None:
+        self.latest_file = path
         self.set_status(f"Файл получен: {path.name}")
-        messagebox.showinfo("Диагностика получена", f"Сохранено:\n{path}")
+        self.update_github_controls()
+        messagebox.showinfo("Диагностика получена", f"Сохранено локально:\n{path}")
+        if self.github.auto_upload and self.github.repo_full_name:
+            self._start_github_upload(path, confirmed=True)
 
     def open_folder(self) -> None:
         SAVE_DIR.mkdir(parents=True, exist_ok=True)
@@ -302,6 +336,140 @@ class App:
             subprocess.Popen(["open", str(SAVE_DIR)])
         else:
             subprocess.Popen(["xdg-open", str(SAVE_DIR)])
+
+    def update_github_controls(self) -> None:
+        if self.github.repo_full_name:
+            self.github_status.config(
+                text=f"Подключён приватный репозиторий: {self.github.repo_full_name}"
+            )
+            self.github_button.config(text="Переподключить GitHub")
+            has_file = self.latest_file is not None and self.latest_file.is_file()
+            self.github_upload_button.config(state="normal" if has_file else "disabled")
+        else:
+            self.github_status.config(
+                text="GitHub не подключён. Вход выполняется один раз через браузер."
+            )
+            self.github_button.config(text="Подключить GitHub")
+            self.github_upload_button.config(state="disabled")
+
+    def connect_github(self) -> None:
+        if self.github_thread is not None and self.github_thread.is_alive():
+            return
+        self.github_button.config(state="disabled")
+        self.github_status.config(
+            text="Открываю официальный вход GitHub в браузере. Одноразовый код скопирован в буфер обмена…"
+        )
+
+        def worker() -> None:
+            try:
+                repository = self.github.connect_and_prepare()
+            except Exception as error:
+                message = str(error)
+                self.root.after(0, self.github_connection_failed, message)
+                return
+            self.root.after(0, self.github_connected, repository)
+
+        self.github_thread = threading.Thread(
+            target=worker, name="SofaRadioGitHubConnect", daemon=True
+        )
+        self.github_thread.start()
+
+    def github_connected(self, repository: str) -> None:
+        if self.enable_auto_after_connect:
+            self.auto_github_upload_var.set(True)
+            self.github.set_auto_upload(True)
+            self.enable_auto_after_connect = False
+        self.github_button.config(state="normal")
+        self.update_github_controls()
+        self.github_status.config(
+            text=f"Готово. Приватный репозиторий: {repository}"
+        )
+        messagebox.showinfo(
+            "GitHub подключён",
+            f"Создан или проверен приватный репозиторий:\n{repository}\n\n"
+            "Токен не сохраняется в Sofa Radio. Входом управляет официальный GitHub CLI.",
+        )
+
+    def github_connection_failed(self, message: str) -> None:
+        self.enable_auto_after_connect = False
+        self.github_button.config(state="normal")
+        self.github_status.config(text="Не удалось подключить GitHub.")
+        self.update_github_controls()
+        messagebox.showerror(
+            "Не удалось подключить GitHub",
+            message + "\n\nЛокальные диагностические ZIP-файлы при этом остаются на компьютере.",
+        )
+
+    def on_auto_upload_toggle(self) -> None:
+        enabled = bool(self.auto_github_upload_var.get())
+        if enabled and not self.github.repo_full_name:
+            self.auto_github_upload_var.set(False)
+            self.enable_auto_after_connect = True
+            self.connect_github()
+            return
+        self.github.set_auto_upload(enabled)
+        state = "включена" if enabled else "выключена"
+        self.github_status.config(text=f"Автоотправка в приватный GitHub {state}.")
+
+    def upload_latest_to_github(self) -> None:
+        if self.latest_file is None or not self.latest_file.is_file():
+            candidates = sorted(
+                SAVE_DIR.glob("sofa-radio-diagnostics-*.zip"),
+                key=lambda item: item.stat().st_mtime,
+                reverse=True,
+            )
+            self.latest_file = candidates[0] if candidates else None
+        if self.latest_file is None:
+            messagebox.showwarning("Нет ZIP", "Сначала получи диагностику с телевизора или телефона.")
+            return
+        if not self.github.repo_full_name:
+            messagebox.showwarning("GitHub не подключён", "Сначала нажми «Подключить GitHub».")
+            return
+        confirmed = messagebox.askyesno(
+            "Отправить диагностику в GitHub?",
+            f"Отправить технический ZIP в приватный репозиторий "
+            f"{self.github.repo_full_name}?\n\n{self.latest_file.name}\n\n"
+            "Файл останется и в локальной папке.",
+        )
+        if confirmed:
+            self._start_github_upload(self.latest_file, confirmed=True)
+
+    def _start_github_upload(self, archive_path: Path, confirmed: bool) -> None:
+        if not confirmed:
+            return
+        self.github_upload_button.config(state="disabled")
+        self.github_status.config(text=f"Отправляю {archive_path.name} в приватный GitHub…")
+
+        def worker() -> None:
+            try:
+                url = self.github.upload_zip(archive_path)
+            except Exception as error:
+                message = str(error)
+                self.root.after(0, self.github_upload_failed, message)
+                return
+            self.root.after(0, self.github_upload_succeeded, url)
+
+        threading.Thread(
+            target=worker, name="SofaRadioGitHubUpload", daemon=True
+        ).start()
+
+    def github_upload_succeeded(self, url: str) -> None:
+        self.update_github_controls()
+        self.github_status.config(text="Диагностика отправлена в приватный GitHub.")
+        messagebox.showinfo(
+            "Диагностика отправлена",
+            f"ZIP сохранён в приватном репозитории:\n{url}",
+        )
+
+    def github_upload_failed(self, message: str) -> None:
+        self.update_github_controls()
+        self.github_status.config(
+            text="Загрузка в GitHub не удалась. Локальная копия не удалена."
+        )
+        messagebox.showerror(
+            "Не удалось отправить диагностику",
+            message + "\n\nЛокальная копия ZIP сохранена и доступна в папке SofaRadioDiagnostics.",
+        )
 
     def close(self) -> None:
         self.receiver.stop()
