@@ -16,7 +16,7 @@ This is a future manual test plan. No real-device checks are implied by this doc
 - [ ] Press OK/Select on **Добавить музыку**, **Играть / Пауза**, **Предыдущий трек**, **Следующий трек** and diagnostics; each action is activated once.
 - [ ] Use Left/Right to move between **Обзор** and **Устройства** tabs; the focused tab is visibly highlighted.
 - [ ] After changing tabs, focus remains on the selected tab and does not disappear into a hidden panel.
-- [ ] Use Back to leave the app when no in-app dialog is open; use Home to go to the TV launcher.
+- [ ] From **Устройства**, press Back and confirm it returns to **Обзор**; from **Обзор**, Back leaves the screen while Home goes to the TV launcher.
 - [ ] If the TV remote has dedicated media keys, verify Play, Pause, Play/Pause, Next and Previous control the room while Sofa Radio TV is open.
 
 ## 3. TV dashboard and universal QR
