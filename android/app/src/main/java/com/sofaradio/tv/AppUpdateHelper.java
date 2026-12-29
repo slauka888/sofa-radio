@@ -326,8 +326,9 @@ public final class AppUpdateHelper {
             new AlertDialog.Builder(activity)
                     .setTitle("Разреши установку обновления")
                     .setMessage("Android должен разрешить Sofa Radio открыть системный установщик. Разрешение используется только после твоего нажатия на обновление.")
-                    .setNegativeButton("Позже", null)
+                    .setNegativeButton("Позже", (dialog, which) -> permissionPromptShown = false)
                     .setPositiveButton("Открыть настройки", (dialog, which) -> {
+                        permissionPromptShown = false;
                         try {
                             Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                     Uri.parse("package:" + activity.getPackageName()));
