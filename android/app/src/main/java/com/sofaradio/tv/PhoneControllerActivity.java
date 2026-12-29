@@ -22,8 +22,8 @@ import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class PhoneControllerActivity extends Activity {
@@ -42,11 +42,14 @@ public final class PhoneControllerActivity extends Activity {
     private ValueCallback<Uri[]> fileChooserCallback;
     private final AtomicBoolean resolving = new AtomicBoolean(false);
     private boolean pageOpened;
+    private DiagnosticsLog diagnostics;
     private String currentServiceName = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        diagnostics = new DiagnosticsLog(this);
+        diagnostics.info("phone_controller.started");
         buildUi();
     }
 
@@ -83,7 +86,11 @@ public final class PhoneControllerActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                diagnostics.info("phone.controller_page_loaded");
+            }
+        });
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
@@ -122,6 +129,7 @@ public final class PhoneControllerActivity extends Activity {
                 setStatus("Автообнаружение недоступно на этом устройстве.");
                 return;
             }
+            diagnostics.info("phone.mdns_start_requested");
             startPresenceEndpoint();
             advertisePhonePresence();
             browseForTelevisions();
@@ -153,15 +161,23 @@ public final class PhoneControllerActivity extends Activity {
 
     private void advertisePhonePresence() {
         NsdServiceInfo info = new NsdServiceInfo();
-        info.setServiceName("Sofa-Radio-Phone-" + Integer.toHexString(android.os.Process.myPid()));
+        info.setServiceName("Sofa-Radio-Phone-" + UUID.randomUUID().toString().substring(0, 8));
         info.setServiceType(PHONE_SERVICE_TYPE);
         info.setPort(presenceSocket.getLocalPort());
         info.setAttribute("protocol", "1");
         registrationListener = new NsdManager.RegistrationListener() {
-            @Override public void onServiceRegistered(NsdServiceInfo service) { }
-            @Override public void onRegistrationFailed(NsdServiceInfo service, int errorCode) { }
-            @Override public void onServiceUnregistered(NsdServiceInfo service) { }
-            @Override public void onUnregistrationFailed(NsdServiceInfo service, int errorCode) { }
+            @Override public void onServiceRegistered(NsdServiceInfo service) {
+                diagnostics.info("mdns.phone_service_registered");
+            }
+            @Override public void onRegistrationFailed(NsdServiceInfo service, int errorCode) {
+                diagnostics.warn("mdns.phone_registration_failed_" + errorCode);
+            }
+            @Override public void onServiceUnregistered(NsdServiceInfo service) {
+                diagnostics.info("mdns.phone_service_unregistered");
+            }
+            @Override public void onUnregistrationFailed(NsdServiceInfo service, int errorCode) {
+                diagnostics.warn("mdns.phone_unregistration_failed_" + errorCode);
+            }
         };
         nsdManager.registerService(info, NsdManager.PROTOCOL_DNS_SD, registrationListener);
     }
@@ -175,15 +191,18 @@ public final class PhoneControllerActivity extends Activity {
         pageOpened = false;
         discoveryListener = new NsdManager.DiscoveryListener() {
             @Override public void onDiscoveryStarted(String type) {
+                diagnostics.info("mdns.tv_discovery_started");
                 setStatus("Ищем Sofa Radio TV в этой Wi-Fi сети…");
             }
             @Override public void onServiceFound(NsdServiceInfo service) {
                 if (!TV_SERVICE_TYPE.equals(service.getServiceType())) return;
                 if (!resolving.compareAndSet(false, true)) return;
                 currentServiceName = service.getServiceName();
+                diagnostics.info("mdns.tv_service_found");
                 setStatus("Нашли телевизор. Подключаемся…");
                 nsdManager.resolveService(service, new NsdManager.ResolveListener() {
                     @Override public void onResolveFailed(NsdServiceInfo failed, int errorCode) {
+                        diagnostics.warn("mdns.tv_resolve_failed_" + errorCode);
                         resolving.set(false);
                     }
                     @Override public void onServiceResolved(NsdServiceInfo resolved) {
@@ -197,6 +216,7 @@ public final class PhoneControllerActivity extends Activity {
                             setStatus("Телевизор найден, но не передал данные комнаты. Обновите Sofa Radio TV.");
                             return;
                         }
+                        diagnostics.info("mdns.tv_service_resolved");
                         String token = new String(tokenBytes, StandardCharsets.UTF_8);
                         String host = resolved.getHost().getHostAddress();
                         if (host.indexOf(':') >= 0) {
@@ -210,12 +230,14 @@ public final class PhoneControllerActivity extends Activity {
             }
             @Override public void onServiceLost(NsdServiceInfo service) {
                 if (service.getServiceName().equals(currentServiceName) && !pageOpened) {
+                    diagnostics.warn("mdns.tv_service_lost");
                     setStatus("Телевизор временно не виден в сети. Продолжаем поиск…");
                     resolving.set(false);
                 }
             }
             @Override public void onDiscoveryStopped(String type) { }
             @Override public void onStartDiscoveryFailed(String type, int errorCode) {
+                diagnostics.warn("mdns.tv_discovery_failed_" + errorCode);
                 setStatus("Не удалось запустить mDNS-поиск. Проверьте разрешение локальной сети и Wi-Fi.");
                 try { nsdManager.stopServiceDiscovery(this); } catch (Exception ignored) { }
             }
@@ -228,6 +250,7 @@ public final class PhoneControllerActivity extends Activity {
         runOnUiThread(() -> {
             if (pageOpened || isFinishing()) return;
             pageOpened = true;
+            diagnostics.info("phone.room_controller_opened");
             statusView.setText("Подключаемся к " + serviceName + " напрямую по Wi-Fi…");
             webView.setVisibility(View.VISIBLE);
             webView.loadUrl(url);
@@ -298,6 +321,7 @@ public final class PhoneControllerActivity extends Activity {
 
     @Override
     protected void onStop() {
+        if (diagnostics != null) diagnostics.info("phone_controller.backgrounded");
         stopDiscoveryAndPresence();
         super.onStop();
     }
@@ -313,6 +337,7 @@ public final class PhoneControllerActivity extends Activity {
             webView.destroy();
             webView = null;
         }
+        if (diagnostics != null) diagnostics.info("phone_controller.stopped");
         super.onDestroy();
     }
 }
