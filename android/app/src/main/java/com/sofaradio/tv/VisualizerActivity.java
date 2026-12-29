@@ -16,7 +16,10 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.media.audiofx.Visualizer;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -49,6 +52,9 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
     private Button downloadButton;
     private ProgressBar downloadProgress;
     private ExecutorService downloadExecutor;
+    private final Handler visualizerHandler = new Handler(Looper.getMainLooper());
+    private Runnable noSignalTimeout;
+    private boolean firstFftLogged;
 
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
@@ -156,7 +162,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
 
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.VERTICAL);
-        footer.setPadding(dp(26), dp(10), dp(26), dp(22));
+        footer.setPadding(dp(16), dp(10), dp(16), dp(18));
         footer.setBackgroundColor(Color.argb(150, 7, 9, 20));
 
         statusLabel = label("Визуализация ждёт аудиосессию плеера", 13, Color.rgb(205, 211, 232));
@@ -187,12 +193,15 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         Button closeButton = actionButton("Закрыть");
         closeButton.setOnClickListener(v -> finish());
 
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(
-                dp(250), dp(56));
-        actionParams.setMargins(dp(8), 0, dp(8), 0);
-        actions.addView(sceneButton, actionParams);
-        actions.addView(downloadButton, actionParams);
-        actions.addView(closeButton, new LinearLayout.LayoutParams(dp(180), dp(56)));
+        LinearLayout.LayoutParams sceneParams = new LinearLayout.LayoutParams(0, dp(56), 1f);
+        sceneParams.setMargins(dp(4), 0, dp(4), 0);
+        LinearLayout.LayoutParams downloadParams = new LinearLayout.LayoutParams(0, dp(56), 1f);
+        downloadParams.setMargins(dp(4), 0, dp(4), 0);
+        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(0, dp(56), 0.72f);
+        closeParams.setMargins(dp(4), 0, dp(4), 0);
+        actions.addView(sceneButton, sceneParams);
+        actions.addView(downloadButton, downloadParams);
+        actions.addView(closeButton, closeParams);
         footer.addView(actions);
         FrameLayout.LayoutParams footerParams = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -216,6 +225,11 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         button.setText(value);
         button.setTextSize(14);
         button.setAllCaps(false);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMaxLines(1);
+        button.setEllipsize(TextUtils.TruncateAt.END);
+        button.setPadding(dp(8), dp(4), dp(8), dp(4));
         button.setTypeface(null, android.graphics.Typeface.BOLD);
         button.setTextColor(Color.WHITE);
         button.setFocusable(true);
@@ -239,6 +253,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
                 == PackageManager.PERMISSION_GRANTED) {
             permissionRequested = true;
             setStatus("Ждём аудиосессию плеера…");
+            if (roomService != null) roomService.getDiagnostics().info("visualizer.permission_granted");
             attachVisualizerIfReady();
             return;
         }
@@ -260,9 +275,11 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode != REQUEST_AUDIO_CAPTURE) return;
         if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            if (roomService != null) roomService.getDiagnostics().info("visualizer.permission_granted");
             setStatus("Разрешение получено. Подключаем звук плеера…");
             attachVisualizerIfReady();
         } else {
+            if (roomService != null) roomService.getDiagnostics().warn("visualizer.permission_denied");
             setStatus("Разрешение не выдано: музыка не будет анализироваться для визуала");
         }
     }
@@ -292,6 +309,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
 
         releaseVisualizer();
         try {
+            firstFftLogged = false;
             Visualizer effect = new Visualizer(sessionId);
             int[] range = Visualizer.getCaptureSizeRange();
             int captureSize = Math.min(1024, range[1]);
@@ -312,6 +330,16 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
                         @Override public void onFftDataCapture(
                                 Visualizer source, byte[] fft, int samplingRate) {
                             visualizerCanvas.setFft(fft);
+                            if (source == visualizer && !firstFftLogged) {
+                                firstFftLogged = true;
+                                visualizerHandler.removeCallbacks(noSignalTimeout);
+                                visualizerCanvas.setAudioSignalAvailable(true);
+                                if (roomService != null) {
+                                    roomService.getDiagnostics().info("visualizer.fft_signal_received");
+                                }
+                                runOnUiThread(() -> setStatus(
+                                        "Есть аудиосигнал · визуализация работает"));
+                            }
                         }
                     }, captureRate, true, true);
             if (listenerStatus != Visualizer.SUCCESS) {
@@ -325,11 +353,22 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
 
             visualizer = effect;
             attachedSessionId = sessionId;
-            visualizerCanvas.setAudioSignalAvailable(true);
-            setStatus("Подключено к звуку Sofa Radio · аудио не записывается");
+            visualizerCanvas.setAudioSignalAvailable(false);
+            setStatus("Эффект подключён. Проверяем, поступает ли звук…");
+            noSignalTimeout = () -> {
+                if (visualizer == effect && !firstFftLogged) {
+                    if (roomService != null) {
+                        roomService.getDiagnostics().warn("visualizer.no_fft_signal");
+                    }
+                    setStatus("Эффект подключён, но аудиосигнал не поступает. Проверь воспроизведение на ТВ.");
+                }
+            };
+            visualizerHandler.postDelayed(noSignalTimeout, 3000);
+            if (roomService != null) roomService.getDiagnostics().info("visualizer.capture_attached");
         } catch (RuntimeException error) {
             releaseVisualizer();
             visualizerCanvas.setAudioSignalAvailable(false);
+            if (roomService != null) roomService.getDiagnostics().warn("visualizer.capture_attach_failed");
             setStatus("На этом ТВ недоступен захват аудиосессии: " + safeMessage(error));
         }
     }
@@ -341,6 +380,10 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
     }
 
     private void releaseVisualizer() {
+        if (noSignalTimeout != null) {
+            visualizerHandler.removeCallbacks(noSignalTimeout);
+            noSignalTimeout = null;
+        }
         if (visualizer != null) {
             try {
                 visualizer.setEnabled(false);
@@ -350,6 +393,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
             visualizer = null;
         }
         attachedSessionId = -1;
+        firstFftLogged = false;
         if (visualizerCanvas != null) visualizerCanvas.setAudioSignalAvailable(false);
     }
 
