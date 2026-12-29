@@ -67,6 +67,8 @@ public final class LocalRoomServer extends NanoWSD {
     protected WebSocket openWebSocket(IHTTPSession handshake) {
         final boolean authorized = isAuthorized(handshake.getParms().get("token"));
         return new WebSocket(handshake) {
+            private int heartbeatPongCount;
+
             @Override
             protected void onOpen() {
                 if (!authorized) {
@@ -115,6 +117,10 @@ public final class LocalRoomServer extends NanoWSD {
             @Override
             protected void onPong(WebSocketFrame frame) {
                 // The browser/WebView automatically answers server Ping frames with Pong.
+                heartbeatPongCount++;
+                if (heartbeatPongCount % 4 == 0) {
+                    diagnostics.info("websocket.heartbeat_pong_received");
+                }
             }
 
             @Override
