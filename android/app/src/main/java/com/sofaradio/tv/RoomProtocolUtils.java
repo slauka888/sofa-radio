@@ -48,6 +48,10 @@ final class RoomProtocolUtils {
         return name.isEmpty() ? "Устройство" : name;
     }
 
+    static boolean isLocalLanTransport(boolean wifi, boolean ethernet) {
+        return wifi || ethernet;
+    }
+
     static boolean isTransportAction(String action) {
         return "play".equals(action) || "pause".equals(action)
                 || "next".equals(action) || "previous".equals(action);
