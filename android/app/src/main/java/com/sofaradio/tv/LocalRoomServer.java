@@ -7,8 +7,6 @@ import org.json.JSONObject;
 
 import fi.iki.elonen.NanoHTTPD;
 import fi.iki.elonen.NanoWSD;
-import fi.iki.elonen.WebSocket;
-import fi.iki.elonen.WebSocketFrame;
 
 import java.io.File;
 import java.io.IOException;
@@ -48,7 +46,7 @@ public final class LocalRoomServer extends NanoWSD {
             @Override
             protected void onOpen() {
                 if (!authorized) {
-                    try { close(CloseCode.PolicyViolation, "Invalid room token", false); }
+                    try { close(WebSocketFrame.CloseCode.PolicyViolation, "Invalid room token", false); }
                     catch (IOException ignored) { }
                     return;
                 }
@@ -63,7 +61,7 @@ public final class LocalRoomServer extends NanoWSD {
 
             @Override
             protected void onMessage(WebSocketFrame frame) {
-                if (!authorized || !frame.isTextFrame()) return;
+                if (!authorized || frame.getOpCode() != WebSocketFrame.OpCode.Text) return;
                 try {
                     JSONObject message = new JSONObject(frame.getTextPayload());
                     String action = message.optString("action", "");
