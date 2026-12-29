@@ -14,7 +14,6 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -101,7 +100,7 @@ public final class LocalRoomServer extends NanoWSD {
 
         String path = session.getUri();
         if ("/health".equals(path) && Method.GET.equals(session.getMethod())) {
-            return json(new JSONObject().putSafe("ok", true));
+            return newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", "{\"ok\":true}");
         }
         if ("/".equals(path) && Method.GET.equals(session.getMethod())) {
             if (!isAuthorized(session.getParms().get("token"))) {
@@ -167,7 +166,12 @@ public final class LocalRoomServer extends NanoWSD {
                 return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Cannot create music folder");
             }
             File destination = new File(musicDirectory, System.currentTimeMillis() + "_" + safeName);
-            Files.copy(tempFile.toPath(), destination.toPath());
+            try (java.io.FileInputStream input = new java.io.FileInputStream(tempFile);
+                 java.io.FileOutputStream output = new java.io.FileOutputStream(destination)) {
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+            }
             tempFile.delete();
             listener.onUploaded(destination);
 
