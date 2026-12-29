@@ -260,6 +260,14 @@ final class RoomDiscovery: NSObject, ObservableObject, NetServiceBrowserDelegate
         service.publish()
     }
 
+    func netServiceDidPublish(_ sender: NetService) {
+        IOSRoomDiagnostics.shared.log("mdns.phone_service_published")
+    }
+
+    func netService(_ sender: NetService, didNotPublish errorDict: [String: NSNumber]) {
+        IOSRoomDiagnostics.shared.log("mdns.phone_service_publish_failed")
+    }
+
     func netServiceBrowserWillSearch(_ browser: NetServiceBrowser) {
         DispatchQueue.main.async {
             if self.roomURL == nil {
