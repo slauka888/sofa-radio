@@ -1,5 +1,7 @@
 # Private GitHub diagnostics
 
+Current destination: [slauka888/sofa-radio-diagnostics](https://github.com/slauka888/sofa-radio-diagnostics) (private). The connected ChatGPT GitHub reader can now see this repository. It is currently empty; the first successful PC-side diagnostic upload will initialise its contents and create the readable `latest.md` index.
+
 Sofa Radio keeps diagnostic collection local by default. The Android TV/phone sends a ZIP only after the user starts the export and explicitly selects the desktop receiver on the same home LAN.
 
 ## One-time GitHub connection
