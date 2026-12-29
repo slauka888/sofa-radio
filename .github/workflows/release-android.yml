@@ -117,7 +117,14 @@ jobs:
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           "$APKSIGNER" verify --verbose --print-certs release/sofa-radio.apk | tee /tmp/sofa-radio-signature.txt
-          grep -iF "$EXPECTED_CERT_SHA256" /tmp/sofa-radio-signature.txt
+          EXPECTED_NORMALIZED="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          ACTUAL_NORMALIZED="$(grep -i 'certificate SHA-256 digest:' /tmp/sofa-radio-signature.txt | head -n 1 | sed 's/.*digest:[[:space:]]*//' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [ -z "$ACTUAL_NORMALIZED" ] || [ "$ACTUAL_NORMALIZED" != "$EXPECTED_NORMALIZED" ]; then
+            echo "::error::The APK certificate fingerprint does not match the published App Links fingerprint."
+            echo "Expected: $EXPECTED_NORMALIZED"
+            echo "Actual:   $ACTUAL_NORMALIZED"
+            exit 1
+          fi
           BADGING="$("$AAPT" dump badging release/sofa-radio.apk)"
           grep -F "package: name='com.sofaradio.tv'" <<< "$BADGING"
           VERSION="${RELEASE_TAG#v}"
