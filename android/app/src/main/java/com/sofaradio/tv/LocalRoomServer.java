@@ -29,14 +29,16 @@ public final class LocalRoomServer extends NanoWSD {
     private final String roomToken;
     private final File musicDirectory;
     private final Listener listener;
+    private final DiagnosticsLog diagnostics;
     private final Set<WebSocket> clients = new CopyOnWriteArraySet<>();
 
-    public LocalRoomServer(Context context, int port, String roomToken, File musicDirectory, Listener listener) {
+    public LocalRoomServer(Context context, int port, String roomToken, File musicDirectory, Listener listener, DiagnosticsLog diagnostics) {
         super(port);
         this.context = context.getApplicationContext();
         this.roomToken = roomToken;
         this.musicDirectory = musicDirectory;
         this.listener = listener;
+        this.diagnostics = diagnostics;
     }
 
     @Override
@@ -51,12 +53,14 @@ public final class LocalRoomServer extends NanoWSD {
                     return;
                 }
                 clients.add(this);
+                diagnostics.info("websocket.client_connected");
                 sendStateTo(this);
             }
 
             @Override
             protected void onClose(CloseCode code, String reason, boolean initiatedByRemote) {
                 clients.remove(this);
+                diagnostics.info("websocket.client_disconnected");
             }
 
             @Override
@@ -67,6 +71,7 @@ public final class LocalRoomServer extends NanoWSD {
                     String action = message.optString("action", "");
                     if ("play".equals(action) || "pause".equals(action)
                             || "next".equals(action) || "previous".equals(action)) {
+                        diagnostics.info("remote_command." + action);
                         listener.onAction(action);
                     }
                 } catch (JSONException ignored) {
@@ -80,6 +85,7 @@ public final class LocalRoomServer extends NanoWSD {
             @Override
             protected void onException(IOException exception) {
                 clients.remove(this);
+                diagnostics.error("websocket.client_error", exception);
             }
         };
     }
@@ -171,6 +177,7 @@ public final class LocalRoomServer extends NanoWSD {
                 while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
             }
             tempFile.delete();
+            diagnostics.info("audio.uploaded");
             listener.onUploaded(destination);
 
             JSONObject result = new JSONObject();
@@ -180,6 +187,7 @@ public final class LocalRoomServer extends NanoWSD {
             response.addHeader("Cache-Control", "no-store");
             return response;
         } catch (Exception e) {
+            diagnostics.error("audio.upload_failed", e);
             return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Upload failed.");
         }
     }
