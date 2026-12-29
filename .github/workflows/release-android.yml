@@ -32,19 +32,37 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Validate signing secrets and restore private keystore
+        env:
+          SOFA_RELEASE_KEYSTORE_BASE64: \${{ secrets.SOFA_RELEASE_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          if [ -z "$SOFA_RELEASE_KEYSTORE_BASE64" ]; then
+            echo "::error::Add SOFA_RELEASE_KEYSTORE_BASE64, SOFA_RELEASE_STORE_PASSWORD, SOFA_RELEASE_KEY_ALIAS and SOFA_RELEASE_KEY_PASSWORD in repository Actions secrets."
+            exit 1
+          fi
+          echo "$SOFA_RELEASE_KEYSTORE_BASE64" | base64 --decode > android/app/sofa-radio-release.jks
+          test -s android/app/sofa-radio-release.jks
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build installable Android APK
-        run: gradle -p android :app:assembleDebug --stacktrace
+      - name: Build signed release APK
+        env:
+          SOFA_RELEASE_KEYSTORE_FILE: \${{ github.workspace }}/android/app/sofa-radio-release.jks
+          SOFA_RELEASE_STORE_PASSWORD: \${{ secrets.SOFA_RELEASE_STORE_PASSWORD }}
+          SOFA_RELEASE_KEY_ALIAS: \${{ secrets.SOFA_RELEASE_KEY_ALIAS }}
+          SOFA_RELEASE_KEY_PASSWORD: \${{ secrets.SOFA_RELEASE_KEY_PASSWORD }}
+        run: gradle -p android :app:assembleRelease --stacktrace
 
       - name: Prepare stable download filename
         run: |
           mkdir -p release
-          cp android/app/build/outputs/apk/debug/app-debug.apk release/sofa-radio.apk
+          cp android/app/build/outputs/apk/release/app-release.apk release/sofa-radio.apk
           test -s release/sofa-radio.apk
+          rm -f android/app/sofa-radio-release.jks
 
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
