@@ -5,6 +5,7 @@ import base64
 import json
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 from github_diagnostics import (
@@ -12,6 +13,7 @@ from github_diagnostics import (
     GitHubSyncError,
     build_contents_payload,
     validate_private_repository,
+    read_diagnostics_archive,
 )
 
 
@@ -52,6 +54,24 @@ class GitHubDiagnosticsSafetyTest(unittest.TestCase):
     def test_upload_payload_rejects_large_file(self):
         with self.assertRaises(GitHubSyncError):
             build_contents_payload(b"x" * (15 * 1024 * 1024 + 1), "diagnostics.zip", "main")
+
+    def test_archive_exports_readable_text_files_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            archive_path = Path(folder) / "diagnostics.zip"
+            with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("diagnostics.json", json.dumps({
+                    "app_version": "0.5.0",
+                    "device_model": "Android TV",
+                }))
+                archive.writestr("events.jsonl", '{"level":"INFO","event":"test"}\\n')
+                archive.writestr("events.previous.jsonl", '{"level":"WARN","event":"old"}\\n')
+                archive.writestr("untrusted/extra.txt", "do not upload this")
+            files, summary = read_diagnostics_archive(archive_path)
+            self.assertEqual(summary["app_version"], "0.5.0")
+            self.assertEqual(set(files), {
+                "diagnostics.json", "events.jsonl", "events.previous.jsonl"
+            })
+            self.assertNotIn("untrusted/extra.txt", files)
 
     def test_local_config_never_contains_access_token(self):
         with tempfile.TemporaryDirectory() as folder:
