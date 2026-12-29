@@ -137,6 +137,13 @@ try {
       animations: 'disabled'
     });
 
+    assert.equal(await page.locator('.track-row').first().evaluate(row => row.tagName), 'BUTTON',
+      size.name + ' queue rows must be real buttons');
+    await page.locator('.track-row').nth(3).click();
+    const queueSelection = await page.evaluate(() => window.__SOFA_RADIO_SENT_COMMANDS__.at(-1));
+    assert.deepEqual(queueSelection, { action: 'play_index', index: 3 },
+      size.name + ' selecting a queue row must request that exact track');
+
     const layout = await page.evaluate(() => {
       const player = document.querySelector('.player-card').getBoundingClientRect();
       const toggle = document.querySelector('#queue-toggle').getBoundingClientRect();
