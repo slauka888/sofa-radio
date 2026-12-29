@@ -124,6 +124,29 @@ def check_bounds(expected_width: int | None = None) -> None:
     print(f"All {len(buttons(root))} TV buttons stay within the {width}px screen width ({height}px high).")
 
 
+def check_primary_controls_visible() -> None:
+    root, width, height = queue_hierarchy()
+    controls = {
+        "Добавить музыку": "music action",
+        "Открыть полноэкранный музыкальный визуализатор": "visualizer action",
+    }
+    nodes = list(root.iter("node"))
+    for description, label in controls.items():
+        node = next(
+            (item for item in nodes if item.attrib.get("content-desc") == description),
+            None,
+        )
+        if node is None:
+            raise AssertionError(f"TV {label} is missing from the visible UI hierarchy")
+        left, top, right, bottom = bounds_for(node)
+        if top < 0 or bottom > height:
+            raise AssertionError(
+                f"TV {label} is below the first {width}x{height} screen: "
+                f"{(left, top, right, bottom)}"
+            )
+    print(f"Music and visualizer actions are both visible inside the first {width}x{height} screen.")
+
+
 def find_queue_item(title_fragment: str) -> tuple[int, int, str]:
     root, width, height = queue_hierarchy()
     candidates = buttons(root)
@@ -160,13 +183,15 @@ def check_selection() -> None:
 
 def main() -> None:
     if len(sys.argv) < 2:
-        raise SystemExit("Usage: android_tv_emulator_qa.py seed|check-bounds [width]|select-queue [title]|check-selection")
+        raise SystemExit("Usage: android_tv_emulator_qa.py seed|check-bounds [width]|check-primary-visible|select-queue [title]|check-selection")
     command = sys.argv[1]
     if command == "seed":
         seed()
     elif command == "check-bounds":
         width = int(sys.argv[2]) if len(sys.argv) > 2 else None
         check_bounds(width)
+    elif command == "check-primary-visible":
+        check_primary_controls_visible()
     elif command == "select-queue":
         select_queue_item(sys.argv[2] if len(sys.argv) > 2 else "Khruangbin")
     elif command == "check-selection":
