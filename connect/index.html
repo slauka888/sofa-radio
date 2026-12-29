@@ -50,17 +50,9 @@ a.secondary{color:var(--accent);text-decoration:underline}
   const isAndroid=/Android/i.test(navigator.userAgent||'');
   const isApple=/iPhone|iPad|iPod/i.test(navigator.userAgent||'');
   if(isAndroid){
-    status.textContent='Открываем приложение или скачиваем APK…';
-    description.textContent='Если Sofa Radio уже установлено, Android откроет его. Если нет — начнётся загрузка установщика.';
-    const intentUrl='intent://join#Intent;scheme=sofaradio;package=com.sofaradio.tv;S.browser_fallback_url='+encodeURIComponent(apkUrl)+';end';
-    let fallbackTimer=null;
-    document.addEventListener('visibilitychange',function(){
-      if(document.hidden&&fallbackTimer!==null)clearTimeout(fallbackTimer);
-    });
-    fallbackTimer=setTimeout(function(){
-      if(!document.hidden)window.location.assign(apkUrl);
-    },1400);
-    window.location.replace(intentUrl);
+    status.textContent='Скачиваем установщик Android…';
+    description.textContent='Если приложение установлено и Android подтвердил эту ссылку, система откроет его напрямую. Если приложения нет, начнётся скачивание APK.';
+    window.location.replace(apkUrl);
   }else if(isApple){
     status.textContent='iPhone / iPad';
     description.textContent='Для iPhone пока нет опубликованной версии приложения.';
