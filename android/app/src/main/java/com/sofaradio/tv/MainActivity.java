@@ -224,7 +224,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         qrTitle.setTypeface(null, 1);
         devicesPanel.addView(qrTitle);
 
-        TextView qrHint = text("Один QR-код для всех: установленное Android-приложение откроется, а если его нет — начнётся скачивание APK.", 14, Color.WHITE);
+        TextView qrHint = text("Один QR-код для всех: после подтверждения домена установленное приложение откроется напрямую, а без приложения начнётся скачивание APK.", 14, Color.WHITE);
         qrHint.setPadding(0, dp(6), 0, dp(4));
         devicesPanel.addView(qrHint);
 
