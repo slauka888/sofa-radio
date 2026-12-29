@@ -1,42 +1,37 @@
-# Android release signing and first public release
+# Android release signing and publishing
 
-A stable Android signing key is required before publishing the APK used by the TV's universal QR. Android only permits in-place updates when the installed APK and the new APK are signed with the same key. The release key is private and must never be committed to this repository or sent in a chat.
+The signed public APK `v0.3.0` has already been published. The next planned release is `v0.4.0`. Every public APK must use the same permanent signing key so Android accepts it as an in-place update and preserves the TV's local music, room token and saved queue.
 
-## 1. Use the generated permanent keystore
+## Permanent signing key
 
-A permanent release keystore has already been generated for Sofa Radio. Download the file `sofa-radio-release.jks` supplied with the setup handoff and keep at least two secure backups outside the Git repository.
+A permanent Sofa Radio keystore was generated for the project. Keep at least two secure backups outside the Git repository. Never commit the keystore or share its passwords. Do not generate a replacement key: a different certificate will prevent in-place updates and will no longer match the published App Links fingerprint.
 
-The matching base64 value and passwords are in the separate `sofa-radio-github-actions-secrets.txt` setup file. Do not regenerate the keystore: a different key would have a different certificate fingerprint and would no longer match the generated Actions secrets or the App Links association file.
+The successful `v0.3.0` release workflow completed secret validation and the certificate-fingerprint check. This confirms the release signing setup was usable when that release was built. The four repository Actions secrets used by the workflow are:
 
-Losing the keystore means Android will no longer allow in-place updates signed by this key.
+- `SOFA_RELEASE_KEYSTORE_BASE64`
+- `SOFA_RELEASE_STORE_PASSWORD`
+- `SOFA_RELEASE_KEY_ALIAS` (value: `sofa-radio`)
+- `SOFA_RELEASE_KEY_PASSWORD`
 
-## 2. Add repository Actions secrets
+Do not change or remove them between releases. If a future release fails at the signing-secret step, check **Settings → Secrets and variables → Actions** and restore the values from the secure setup backup.
 
-In GitHub, open **Settings → Secrets and variables → Actions** for this repository. Create these four repository secrets:
+## Publish v0.4.0
 
-- `SOFA_RELEASE_KEYSTORE_BASE64` — base64-encoded contents of `sofa-radio-release.jks`
-- `SOFA_RELEASE_STORE_PASSWORD` — keystore password
-- `SOFA_RELEASE_KEY_ALIAS` — exactly `sofa-radio`
-- `SOFA_RELEASE_KEY_PASSWORD` — password for the alias key
+1. Open **Actions → Publish Sofa Radio Android APK** in the `slauka888/sofa-radio` repository.
+2. Select **Run workflow** on branch `main`.
+3. Keep the default release tag `v0.4.0`, then start the workflow.
+4. Wait for the workflow to finish successfully. It runs the protocol unit tests and release Lint, builds a signed APK, verifies the certificate fingerprint, package name and version, then attaches `sofa-radio.apk` to the GitHub Release.
 
-To encode the keystore on macOS or Linux:
+The release workflow can also be triggered by pushing a semantic-version tag such as `v0.4.0`.
 
-```bash
-base64 < sofa-radio-release.jks | tr -d '\\n'
-```
-
-Copy the single-line output directly into the secret value. Do not put the keystore file in the Git repository.
-
-## 3. Publish the first signed APK
-
-After the secrets exist, open **Actions → Publish Sofa Radio Android APK → Run workflow**, enter `v0.3.0`, and start the workflow from `main`. It builds the signed APK and creates the GitHub Release with the asset `sofa-radio.apk`. You can also publish later versions by pushing a matching `vX.Y.Z` tag.
-
-The stable direct URL is:
+The stable direct install URL is:
 
 `https://github.com/slauka888/sofa-radio/releases/latest/download/sofa-radio.apk`
 
-The TV's QR landing page uses this URL as its Android install fallback. Later version tags automatically publish a replacement at the same URL.
+The TV's universal QR landing page uses this stable URL. Once `v0.4.0` is published, the same link will serve the new APK.
 
-## Existing debug installs
+## Updating an installed app
 
-The public release uses the persistent private key, while GitHub Actions debug artifacts use Android's debug key. Moving an installation from a debug APK to the first signed public APK may require uninstalling the debug build first. Uninstalling removes the app's private local music and saved queue, so preserve any data that matters before switching. After the first signed APK is installed, future signed releases can update in place as long as the keystore is retained.
+- A phone/TV already running a signed public release such as `v0.3.0` can install `v0.4.0` as an update, provided the permanent key remains unchanged.
+- A debug APK uses a different signing key. Android may refuse to update it with the public release. Uninstalling a debug build removes that app's private files, including any music and saved queue; do not uninstall without preserving anything important first.
+- After the first signed public install, future releases with the same key should update in place.
