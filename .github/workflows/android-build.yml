@@ -42,6 +42,8 @@ jobs:
           gradle-version: '8.9'
       - name: Run Android Lint
         run: gradle -p android :app:lintDebug --stacktrace
+      - name: Run Android release Lint
+        run: gradle -p android :app:lintRelease --stacktrace
       - name: Run local protocol unit tests
         run: gradle -p android :app:testDebugUnitTest --stacktrace
       - name: Upload Android test reports
