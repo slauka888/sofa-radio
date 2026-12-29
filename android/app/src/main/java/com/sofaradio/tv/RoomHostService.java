@@ -691,6 +691,11 @@ public final class RoomHostService extends Service {
         return currentIndex >= 0 && currentIndex < queue.size() ? queue.get(currentIndex).title : "";
     }
     public synchronized boolean getPlaying() { return isPlaying(); }
+    public synchronized int getAudioSessionId() {
+        if (player == null) return -1;
+        try { return player.getAudioSessionId(); }
+        catch (IllegalStateException ignored) { return -1; }
+    }
     public boolean getPlaybackRequested() { return playbackRequested; }
     public synchronized ArrayList<String> getQueueTitles() {
         ArrayList<String> result = new ArrayList<>();

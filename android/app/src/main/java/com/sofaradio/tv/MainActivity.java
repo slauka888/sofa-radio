@@ -72,6 +72,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     private Button devicesTab;
     private String lastQrUrl = "";
     private AppUpdateHelper appUpdateHelper;
+    private boolean openingVisualizer;
 
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
@@ -141,9 +142,10 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     protected void onStop() {
         if (appUpdateHelper != null) appUpdateHelper.onStop();
         if (roomService != null) {
-            roomService.pauseForBackground();
+            if (!openingVisualizer) roomService.pauseForBackground();
             roomService.detachObserver(this);
         }
+        openingVisualizer = false;
         // Keep the binding across temporary system activities such as the audio picker.
         // The started foreground service remains independent from this Activity either way.
         super.onStop();
@@ -312,6 +314,23 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         actionRow.addView(diagnosticsButton, actionParams);
         actionRow.addView(updateButton, new LinearLayout.LayoutParams(0, dp(58), 1f));
         playerColumn.addView(actionRow);
+
+        Button visualizerButton = button("Визуализатор", false);
+        visualizerButton.setContentDescription("Открыть полноэкранный музыкальный визуализатор");
+        visualizerButton.setOnClickListener(v -> {
+            openingVisualizer = true;
+            try {
+                startActivity(new Intent(MainActivity.this, VisualizerActivity.class));
+            } catch (RuntimeException error) {
+                openingVisualizer = false;
+                if (roomService != null) roomService.getDiagnostics().warn("visualizer.launch_failed");
+            }
+        });
+        LinearLayout.LayoutParams visualizerButtonParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(54));
+        visualizerButtonParams.setMargins(0, dp(8), 0, 0);
+        playerColumn.addView(visualizerButton, visualizerButtonParams);
+
         overviewTab.setNextFocusDownId(previous.getId());
         previous.setNextFocusUpId(overviewTab.getId());
         previous.setNextFocusDownId(add.getId());
@@ -321,6 +340,8 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         next.setNextFocusUpId(overviewTab.getId());
         next.setNextFocusDownId(updateButton.getId());
         updateButton.setNextFocusUpId(next.getId());
+        updateButton.setNextFocusDownId(visualizerButton.getId());
+        visualizerButton.setNextFocusUpId(updateButton.getId());
 
         TextView privacy = text("Только домашняя сеть  ·  без облачного сервера",
                 12, Color.rgb(119, 132, 145));

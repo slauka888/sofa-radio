@@ -159,8 +159,16 @@ jobs:
             adb shell input keyevent KEYCODE_DPAD_CENTER
             sleep 2
             adb exec-out screencap -p > artifacts/android-tv/tv-devices.png
+            adb shell pm grant com.sofaradio.tv android.permission.RECORD_AUDIO
+            adb shell am start -W -n com.sofaradio.tv/.VisualizerActivity
+            sleep 3
+            adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.VisualizerActivity'
+            adb exec-out screencap -p > artifacts/android-tv/tv-visualizer.png
+            adb shell input keyevent KEYCODE_BACK
+            sleep 1
             test -s artifacts/android-tv/tv-overview.png
             test -s artifacts/android-tv/tv-devices.png
+            test -s artifacts/android-tv/tv-visualizer.png
       - name: Upload Android TV emulator screenshots
         if: always()
         uses: actions/upload-artifact@v4
