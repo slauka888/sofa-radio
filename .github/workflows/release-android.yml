@@ -77,17 +77,22 @@ jobs:
 
       - name: Validate signing secrets and restore private keystore
         env:
-          SOFA_RELEASE_KEYSTORE_BASE64: ${{ secrets.SOFA_RELEASE_KEYSTORE_BASE64 }}
-          SOFA_RELEASE_STORE_PASSWORD: ${{ secrets.SOFA_RELEASE_STORE_PASSWORD }}
-          SOFA_RELEASE_KEY_ALIAS: ${{ secrets.SOFA_RELEASE_KEY_ALIAS }}
-          SOFA_RELEASE_KEY_PASSWORD: ${{ secrets.SOFA_RELEASE_KEY_PASSWORD }}
+          SOFA_SIGNING_ENVIRONMENT_READY: ${{ vars.SOFA_SIGNING_ENVIRONMENT_READY }}
+          SOFA_SIGNING_KEYSTORE_BASE64: ${{ secrets.SOFA_SIGNING_KEYSTORE_BASE64 }}
+          SOFA_SIGNING_STORE_PASSWORD: ${{ secrets.SOFA_SIGNING_STORE_PASSWORD }}
+          SOFA_SIGNING_KEY_ALIAS: ${{ secrets.SOFA_SIGNING_KEY_ALIAS }}
+          SOFA_SIGNING_KEY_PASSWORD: ${{ secrets.SOFA_SIGNING_KEY_PASSWORD }}
         shell: bash
         run: |
-          if [ -z "$SOFA_RELEASE_KEYSTORE_BASE64" ] || [ -z "$SOFA_RELEASE_STORE_PASSWORD" ] || [ -z "$SOFA_RELEASE_KEY_ALIAS" ] || [ -z "$SOFA_RELEASE_KEY_PASSWORD" ]; then
-            echo "::error::All four Android release signing secrets must be configured before a public APK can be built."
+          if [ "$SOFA_SIGNING_ENVIRONMENT_READY" != "true" ]; then
+            echo "::error::The sofa-radio-signing Environment is not marked ready. Configure required reviewers, deployment restrictions, Environment secrets and the readiness variable first."
             exit 1
           fi
-          echo "$SOFA_RELEASE_KEYSTORE_BASE64" | base64 --decode > android/app/sofa-radio-release.jks
+          if [ -z "$SOFA_SIGNING_KEYSTORE_BASE64" ] || [ -z "$SOFA_SIGNING_STORE_PASSWORD" ] || [ -z "$SOFA_SIGNING_KEY_ALIAS" ] || [ -z "$SOFA_SIGNING_KEY_PASSWORD" ]; then
+            echo "::error::Protected Environment signing secrets are missing."
+            exit 1
+          fi
+          echo "$SOFA_SIGNING_KEYSTORE_BASE64" | base64 --decode > android/app/sofa-radio-release.jks
           test -s android/app/sofa-radio-release.jks
 
       - name: Set up Gradle
@@ -133,10 +138,10 @@ jobs:
 
       - name: Build signed release APK
         env:
-          SOFA_RELEASE_KEYSTORE_FILE: ${{ github.workspace }}/android/app/sofa-radio-release.jks
-          SOFA_RELEASE_STORE_PASSWORD: ${{ secrets.SOFA_RELEASE_STORE_PASSWORD }}
-          SOFA_RELEASE_KEY_ALIAS: ${{ secrets.SOFA_RELEASE_KEY_ALIAS }}
-          SOFA_RELEASE_KEY_PASSWORD: ${{ secrets.SOFA_RELEASE_KEY_PASSWORD }}
+          SOFA_SIGNING_KEYSTORE_FILE: ${{ github.workspace }}/android/app/sofa-radio-release.jks
+          SOFA_SIGNING_STORE_PASSWORD: ${{ secrets.SOFA_SIGNING_STORE_PASSWORD }}
+          SOFA_SIGNING_KEY_ALIAS: ${{ secrets.SOFA_SIGNING_KEY_ALIAS }}
+          SOFA_SIGNING_KEY_PASSWORD: ${{ secrets.SOFA_SIGNING_KEY_PASSWORD }}
         run: gradle -p android :app:assembleRelease --stacktrace
 
       - name: Prepare stable download filename
