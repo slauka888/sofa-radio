@@ -74,7 +74,7 @@ public final class RoomHostService extends Service {
     private DiagnosticsLog diagnostics;
     private LocalRoomServer server;
     private MediaPlayer player;
-    private boolean playbackRequested;
+    private volatile boolean playbackRequested;
     private int currentIndex = -1;
     private long stateVersion;
     private String roomToken;
@@ -352,14 +352,14 @@ public final class RoomHostService extends Service {
         queue.add(new Track(java.util.UUID.randomUUID().toString(), title, file));
         diagnostics.info("queue.track_added");
         if (currentIndex < 0) currentIndex = 0;
-        saveQueue();
         publishState();
     }
 
     private synchronized void restoreQueue() {
         File queueFile = new File(getFilesDir(), "room-queue.json");
         AtomicFile atomicFile = new AtomicFile(queueFile);
-        if (!queueFile.exists()) {
+        File backupFile = new File(queueFile.getPath() + ".bak");
+        if (!queueFile.exists() && !backupFile.exists()) {
             diagnostics.info("queue.restore_empty");
             return;
         }
@@ -452,8 +452,14 @@ public final class RoomHostService extends Service {
                 }
                 publishState();
             });
-            player.setOnCompletionListener(mp -> mainHandler.post(this::nextTrack));
+            player.setOnCompletionListener(mp -> {
+                if (mp != player) return;
+                mainHandler.post(() -> {
+                    if (playbackRequested && mp == player) nextTrack();
+                });
+            });
             player.setOnErrorListener((mp, what, extra) -> {
+                if (mp != player) return true;
                 playbackRequested = false;
                 diagnostics.warn("playback.media_player_error_" + what + "_" + extra);
                 status = "Не удалось воспроизвести этот файл";
@@ -462,6 +468,7 @@ public final class RoomHostService extends Service {
             });
             player.prepareAsync();
         } catch (Exception error) {
+            playbackRequested = false;
             diagnostics.error("playback.start_failed", error);
             status = "Ошибка запуска воспроизведения";
             releasePlayer();
@@ -475,22 +482,26 @@ public final class RoomHostService extends Service {
 
     public synchronized void pausePlayback() {
         boolean wasRequested = playbackRequested;
+        boolean wasPlaying = isPlaying();
         playbackRequested = false;
-        if (isPlaying()) {
+        if (wasPlaying) {
             try { player.pause(); } catch (Exception ignored) { }
         }
-        if (wasRequested) diagnostics.info("playback.paused");
+        if (wasRequested || wasPlaying) diagnostics.info("playback.paused");
         publishState();
     }
 
     public synchronized void pauseForBackground() {
         boolean wasRequested = playbackRequested;
+        boolean wasPlaying = isPlaying();
         playbackRequested = false;
-        if (isPlaying()) {
+        if (wasPlaying) {
             try { player.pause(); } catch (Exception ignored) { }
         }
-        if (wasRequested) diagnostics.info("playback.paused_when_tv_app_backgrounded");
-        if (wasRequested) publishState();
+        if (wasRequested || wasPlaying) {
+            diagnostics.info("playback.paused_when_tv_app_backgrounded");
+            publishState();
+        }
     }
 
     public synchronized void nextTrack() {
