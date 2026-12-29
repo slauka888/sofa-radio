@@ -91,6 +91,9 @@ try {
     await page.goto(pathToFileURL(htmlPath).href + '?token=visual-test');
     await page.addStyleTag({ content: '.queue-sheet { transition: none !important; }' });
     await page.locator('#status-label').waitFor({ state: 'visible' });
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(await page.evaluate(() => document.fonts.check('400 16px "Plus Jakarta Sans"')), true,
+      size.name + ' did not load the bundled Plus Jakarta Sans font');
     await page.waitForFunction(() => document.querySelector('#status').dataset.state === 'connected');
     await page.waitForFunction(() => document.querySelectorAll('.track-row').length === 8);
     assert.equal(await page.locator('#current').innerText(), previewState.currentTrack);
@@ -101,6 +104,18 @@ try {
       document: document.documentElement.scrollWidth
     }));
     assert.ok(width.document <= width.viewport, size.name + ' has horizontal overflow: ' + JSON.stringify(width));
+    const buttonBounds = await page.locator('.transport-button').evaluateAll(buttons =>
+      buttons.map(button => {
+        const rect = button.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, width: rect.width, height: rect.height };
+      })
+    );
+    for (const bounds of buttonBounds) {
+      assert.ok(bounds.left >= 0 && bounds.right <= size.width,
+        size.name + ' has a transport button clipped at the screen edge: ' + JSON.stringify(bounds));
+      assert.ok(bounds.width >= 48 && bounds.height >= 48,
+        size.name + ' has a transport button smaller than 48 CSS px: ' + JSON.stringify(bounds));
+    }
 
     await page.locator('[data-action="toggle"]').click();
     const lastCommand = await page.evaluate(() => window.__SOFA_RADIO_SENT_COMMANDS__.at(-1));

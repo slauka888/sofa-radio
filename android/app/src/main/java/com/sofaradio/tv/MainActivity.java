@@ -21,6 +21,7 @@ import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -419,7 +420,31 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         devicesTab.setOnClickListener(v -> showPanel(true));
         showPanel(false);
         setContentView(scroll);
+        applyBrandTypeface();
         overviewTab.post(() -> overviewTab.requestFocus());
+    }
+
+    private void applyBrandTypeface() {
+        try {
+            Typeface bundled = Typeface.createFromAsset(getAssets(), "fonts/plus-jakarta-sans.ttf");
+            applyBrandTypefaceRecursively(findViewById(android.R.id.content), bundled);
+        } catch (RuntimeException error) {
+            // Keep the system font as a safe fallback if the bundled face cannot be loaded.
+        }
+    }
+
+    private void applyBrandTypefaceRecursively(View view, Typeface bundled) {
+        if (view instanceof TextView) {
+            TextView textView = (TextView) view;
+            int style = textView.getTypeface() == null ? Typeface.NORMAL : textView.getTypeface().getStyle();
+            textView.setTypeface(Typeface.create(bundled, style));
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                applyBrandTypefaceRecursively(group.getChildAt(i), bundled);
+            }
+        }
     }
 
     private LinearLayout card() {

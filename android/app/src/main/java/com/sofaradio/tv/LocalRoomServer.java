@@ -8,8 +8,11 @@ import org.json.JSONObject;
 import fi.iki.elonen.NanoHTTPD;
 import fi.iki.elonen.NanoWSD;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -146,6 +149,20 @@ public final class LocalRoomServer extends NanoWSD {
         }
 
         String path = session.getUri();
+        if ("/fonts/plus-jakarta-sans.ttf".equals(path) && Method.GET.equals(session.getMethod())) {
+            try {
+                byte[] font = readAssetBytes("fonts/plus-jakarta-sans.ttf");
+                Response response = newFixedLengthResponse(Response.Status.OK, "font/ttf",
+                        new ByteArrayInputStream(font), font.length);
+                response.addHeader("Cache-Control", "public, max-age=604800");
+                response.addHeader("X-Content-Type-Options", "nosniff");
+                return response;
+            } catch (IOException error) {
+                diagnostics.error("controller.font_unavailable", error);
+                return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT,
+                        "Controller font unavailable");
+            }
+        }
         if ("/health".equals(path) && Method.GET.equals(session.getMethod())) {
             return newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", "{\"ok\":true}");
         }
@@ -247,6 +264,16 @@ public final class LocalRoomServer extends NanoWSD {
             int read;
             while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
             return output.toString("UTF-8");
+        }
+    }
+
+    private byte[] readAssetBytes(String name) throws IOException {
+        try (InputStream input = context.getAssets().open(name);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+            return output.toByteArray();
         }
     }
 
