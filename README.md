@@ -32,7 +32,16 @@ The intended runtime is a device on the home Wi-Fi network acting as the room ho
 
 ### Android TV and phone APK
 
-Open the **Build Sofa Radio Android TV** workflow in GitHub Actions. Download the `sofa-radio-tv-debug` artifact from a successful run. The same APK opens the TV host interface on Android TV and the auto-discovering controller on Android phones.
+The same Android app package opens the TV room host on Android TV and the auto-discovering controller on Android phones.
+
+- Debug builds: use the **Build Sofa Radio Android TV** workflow and download `sofa-radio-tv-debug`.
+- Public install link: `https://github.com/slauka888/sofa-radio/releases/latest/download/sofa-radio.apk`.
+- Release workflow: push a version tag such as `v0.3.0`; **Publish Sofa Radio Android APK** builds a signed APK and attaches it to a GitHub Release under the stable filename `sofa-radio.apk`.
+- The TV displays one universal QR in its **Устройства** tab. The connection page opens the installed Android app or falls back to the direct APK download. Android still requires its normal user confirmation to install a sideloaded APK.
+
+Before the first public release, configure a persistent signing key in GitHub repository **Settings → Secrets and variables → Actions**. Generate a private keystore locally and store its base64 contents as `SOFA_RELEASE_KEYSTORE_BASE64`; add `SOFA_RELEASE_STORE_PASSWORD`, `SOFA_RELEASE_KEY_ALIAS` and `SOFA_RELEASE_KEY_PASSWORD` as separate secrets. Do not commit or share the keystore. Keeping the same signing key is necessary so future versions can update in place without deleting the app's private music and queue data.
+
+The release workflow deliberately stops when these signing secrets are missing. The QR landing page and stable download URL are already in the source, but the direct APK URL becomes active only after the first signed GitHub Release is published.
 
 ### Native iOS controller
 
@@ -52,7 +61,11 @@ The receiver uses only the Python standard library and does not call the interne
 
 ## Local discovery and connection
 
-1. Install the APK on the Android TV and start Sofa Radio TV once.
+1. Install the signed APK on the Android TV and start Sofa Radio TV once.
+2. Open the TV's **Устройства** tab to show the universal installation/connection QR and the live list of connected controllers.
+3. A controller sends a temporary local device label (platform/model) after its WebSocket connects. The TV distinguishes apps merely discovered by mDNS from controllers actually connected to the room. Labels exist in room memory only while connected and are not written to diagnostics.
+
+
 2. Install the same APK on an Android phone, or build the native iOS app on a Mac and install it on an iPhone/iPad.
 3. Connect the TV and phone to the same non-guest home Wi-Fi network.
 4. Open Sofa Radio on the phone. It browses for the TV automatically and opens the local controller when the room is found.
@@ -96,6 +109,12 @@ It does **not** contain audio, track names, room tokens, network IP addresses, o
 - The phone-to-TV upload currently has a 100 MiB per-file limit.
 - Router client isolation or multicast filtering can prevent discovery and device-to-device connections.
 - Android's `INTERNET` manifest permission is used for local TCP sockets and user-requested diagnostics transfer to a private LAN receiver. The app does not send room traffic or usage analytics to a public server.
+
+## Universal QR and installation route
+
+The TV's single QR opens `https://slauka888.github.io/sofa-radio/connect/`. On Android the page tries the app's `sofaradio://join` intent; when no app handles it, the browser falls back to the stable GitHub Release APK URL. The browser page is served from GitHub Pages, but the room itself is never hosted there. After installation, the Android app discovers the TV over mDNS on the local Wi‑Fi network.
+
+The iOS controller source exists, but there is no public App Store/TestFlight build yet. iPhone users currently see an availability notice on the same QR landing page. The universal page requires internet to open; an already-installed controller can still discover the TV locally when the WAN connection is unavailable.
 
 ## Current implementation status and limitations
 
