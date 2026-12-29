@@ -65,7 +65,7 @@ input[type=file]{width:100%;margin-top:10px;color:var(--muted)}.hint{font-size:1
   function draw(state){
     lastState=state||{};
     current.textContent=lastState.currentTrack||'Выберите музыку на телевизоре или добавьте её здесь';
-    playback.textContent=lastState.playing?'Играет':'Пауза';
+    playback.textContent=lastState.preparing?'Подготавливается…':(lastState.playing?'Играет':(lastState.playbackRequested?'Запускается…':'Пауза'));
     queue.textContent='';
     const items=Array.isArray(lastState.queue)?lastState.queue:[];
     if(!items.length){queue.textContent='Пока пусто';return}
@@ -115,7 +115,7 @@ input[type=file]{width:100%;margin-top:10px;color:var(--muted)}.hint{font-size:1
   document.querySelectorAll('[data-action]').forEach(function(button){
     button.addEventListener('click',function(){
       const action=button.getAttribute('data-action');
-      if(action==='toggle')send(lastState&&lastState.playing?'pause':'play');else send(action);
+      if(action==='toggle')send(lastState&&(lastState.playbackRequested||lastState.playing)?'pause':'play');else send(action);
     });
   });
   files.addEventListener('change',async function(){
