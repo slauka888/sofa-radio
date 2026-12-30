@@ -380,6 +380,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
     }
 
     private void showSettings() {
+        diagnostics.info("visualizer.settings_opened");
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(true);
@@ -560,7 +561,6 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         Button negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
         if (positive != null) positive.setTextColor(Color.rgb(183, 239, 103));
         if (negative != null) negative.setTextColor(Color.rgb(205, 211, 232));
-        diagnostics.info("visualizer.settings_opened");
     }
 
     private TextView label(String value, int size, int color) {
