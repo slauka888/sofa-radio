@@ -16,6 +16,7 @@ import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.drawable.ColorDrawable;
 import android.media.audiofx.Visualizer;
 import android.os.Bundle;
 import android.os.Handler;
@@ -26,6 +27,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -381,6 +383,16 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
 
     private void showSettings() {
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.setScrollbarFadingEnabled(false);
+        scroll.setSmoothScrollingEnabled(true);
+        scroll.setBackgroundColor(Color.rgb(16, 22, 34));
+        scroll.setFocusable(true);
+        scroll.setFocusableInTouchMode(true);
+        int scrollHeight = Math.round(getResources().getDisplayMetrics().heightPixels * 0.62f);
+        scroll.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, scrollHeight));
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(8), dp(14), dp(12));
@@ -520,6 +532,29 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
                 .create();
         dialog.setOnDismissListener(ignored -> updateFocusForMode());
         dialog.show();
+
+        // Keep the settings panel inside the TV safe area and let the ScrollView
+        // own the overflow instead of allowing the dialog to grow past the screen.
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    new ColorDrawable(Color.rgb(16, 22, 34)));
+            dialog.getWindow().setLayout(
+                    Math.round(screenWidth * 0.78f),
+                    Math.round(screenHeight * 0.84f));
+        }
+        ViewGroup.LayoutParams scrollParams = scroll.getLayoutParams();
+        if (scrollParams != null) {
+            scrollParams.height = scrollHeight;
+            scroll.setLayoutParams(scrollParams);
+        }
+        TextView dialogTitle = dialog.findViewById(android.R.id.alertTitle);
+        if (dialogTitle != null) dialogTitle.setTextColor(Color.WHITE);
+        Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        Button negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        if (positive != null) positive.setTextColor(Color.rgb(183, 239, 103));
+        if (negative != null) negative.setTextColor(Color.rgb(205, 211, 232));
     }
 
     private TextView label(String value, int size, int color) {
