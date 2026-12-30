@@ -6,12 +6,14 @@ import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.media.audiofx.Visualizer;
@@ -25,9 +27,14 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -40,6 +47,7 @@ import java.util.concurrent.Executors;
 
 public final class VisualizerActivity extends Activity implements RoomHostService.Observer {
     private static final int REQUEST_AUDIO_CAPTURE = 702;
+    private static final String SETTINGS_PREFS = "sofa_visualizer_settings";
 
     private RoomHostService roomService;
     private boolean serviceBound;
@@ -50,7 +58,16 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
     private TextView trackLabel;
     private TextView statusLabel;
     private Button sceneButton;
+    private Button settingsButton;
     private Button downloadButton;
+    private LinearLayout overlayHeader;
+    private LinearLayout overlayFooter;
+    private SharedPreferences settings;
+    private boolean backgroundMode = true;
+    private boolean showTrackInfo = true;
+    private int brightness = 85;
+    private int overlayOpacity = 72;
+    private float fftSensitivity = 1.0f;
     private ProgressBar downloadProgress;
     private ExecutorService downloadExecutor;
     private final Handler visualizerHandler = new Handler(Looper.getMainLooper());
@@ -83,9 +100,16 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         enterImmersiveMode();
         downloadExecutor = Executors.newSingleThreadExecutor();
         diagnostics = new DiagnosticsLog(this);
+        settings = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE);
+        loadVisualizerSettings();
         diagnostics.info("visualizer.activity_created");
         buildScreen();
         visualizerCanvas.addDownloadedPresets(VisualizerPresetStore.readDownloaded(this));
+        visualizerCanvas.setBackgroundMode(backgroundMode);
+        visualizerCanvas.setSensitivity(fftSensitivity);
+        visualizerCanvas.setBrightness(brightness / 100f);
+        applyOverlayStyle();
+        applyTrackInfoVisibility();
         requestAudioPermissionWhenNeeded();
     }
 
@@ -143,16 +167,17 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
 
     private void buildScreen() {
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(7, 9, 20));
+        root.setBackgroundColor(Color.TRANSPARENT);
 
         visualizerCanvas = new VisualizerCanvas(this);
         root.addView(visualizerCanvas, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         LinearLayout header = new LinearLayout(this);
+        overlayHeader = header;
         header.setOrientation(LinearLayout.VERTICAL);
         header.setPadding(dp(34), dp(24), dp(34), dp(8));
-        header.setBackgroundColor(Color.argb(100, 7, 9, 20));
+        header.setBackgroundColor(Color.argb(150, 7, 9, 20));
         TextView brand = label("SOFA RADIO   /   VISUALIZER", 13, Color.rgb(183, 239, 103));
         brand.setLetterSpacing(0.16f);
         brand.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -161,15 +186,17 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         trackLabel.setTypeface(null, android.graphics.Typeface.BOLD);
         trackLabel.setPadding(0, dp(6), 0, 0);
         header.addView(trackLabel);
+        trackLabel.setVisibility(showTrackInfo ? View.VISIBLE : View.GONE);
         FrameLayout.LayoutParams headerParams = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP);
         root.addView(header, headerParams);
 
         LinearLayout footer = new LinearLayout(this);
+        overlayFooter = footer;
         footer.setOrientation(LinearLayout.VERTICAL);
         footer.setPadding(dp(16), dp(10), dp(16), dp(18));
-        footer.setBackgroundColor(Color.argb(150, 7, 9, 20));
+        footer.setBackgroundColor(Color.argb(170, 7, 9, 20));
 
         statusLabel = label("Визуализация ждёт аудиосессию плеера", 13, Color.rgb(205, 211, 232));
         statusLabel.setGravity(Gravity.CENTER);
@@ -194,18 +221,23 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
             visualizerCanvas.nextScene();
             updateSceneButton();
         });
-        downloadButton = actionButton("Скачать набор сцен");
+        settingsButton = actionButton("Настройки");
+        settingsButton.setOnClickListener(v -> showSettings());
+        downloadButton = actionButton("Набор сцен");
         downloadButton.setOnClickListener(v -> downloadExtraScenes());
         Button closeButton = actionButton("Закрыть");
         closeButton.setOnClickListener(v -> finish());
 
         LinearLayout.LayoutParams sceneParams = new LinearLayout.LayoutParams(0, dp(56), 1f);
         sceneParams.setMargins(dp(4), 0, dp(4), 0);
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(0, dp(56), 0.9f);
+        settingsParams.setMargins(dp(4), 0, dp(4), 0);
         LinearLayout.LayoutParams downloadParams = new LinearLayout.LayoutParams(0, dp(56), 1f);
         downloadParams.setMargins(dp(4), 0, dp(4), 0);
-        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(0, dp(56), 0.72f);
+        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(0, dp(56), 0.66f);
         closeParams.setMargins(dp(4), 0, dp(4), 0);
         actions.addView(sceneButton, sceneParams);
+        actions.addView(settingsButton, settingsParams);
         actions.addView(downloadButton, downloadParams);
         actions.addView(closeButton, closeParams);
         footer.addView(actions);
@@ -240,12 +272,12 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         button.setTextColor(Color.WHITE);
         button.setFocusable(true);
         button.setMinHeight(dp(52));
-        button.setBackgroundColor(Color.rgb(38, 42, 62));
+        button.setBackgroundColor(Color.argb(172, 38, 42, 62));
         button.setOnFocusChangeListener((view, focused) -> {
             view.setScaleX(focused ? 1.04f : 1.0f);
             view.setScaleY(focused ? 1.04f : 1.0f);
             view.setBackgroundColor(focused
-                    ? Color.rgb(75, 95, 76) : Color.rgb(38, 42, 62));
+                    ? Color.argb(232, 75, 95, 76) : Color.argb(172, 38, 42, 62));
         });
         return button;
     }
