@@ -54,7 +54,7 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends Activity implements RoomHostService.Observer {
     private static final int PICK_AUDIO = 101;
 
-    private static final String CONNECT_URL = "https://slauka888.github.io/sofa-radio/connect/";
+    private static final String QR_LANDING_URL = "https://slauka888.github.io/sofa-radio/qr/";
     private final ExecutorService diagnosticExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService receiverDiscoveryExecutor = Executors.newSingleThreadExecutor();
     private RoomHostService roomService;
@@ -99,6 +99,8 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         super.onCreate(savedInstanceState);
         if (!isTelevision()) {
             Intent controllerIntent = new Intent(this, PhoneControllerActivity.class);
+            Uri incomingLink = getIntent().getData();
+            if (incomingLink != null) controllerIntent.setData(incomingLink);
             if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                 String previewUrl = getIntent().getStringExtra("sofaradio.debug.preview_url");
                 if (previewUrl != null) {
@@ -332,12 +334,18 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         Button visualizerButton = button("Визуализатор", false);
         visualizerButton.setContentDescription("Открыть полноэкранный музыкальный визуализатор");
         visualizerButton.setOnClickListener(v -> {
+            if (roomService != null) roomService.getDiagnostics().info("visualizer.launch_requested");
             openingVisualizer = true;
             try {
                 startActivity(new Intent(MainActivity.this, VisualizerActivity.class));
             } catch (RuntimeException error) {
                 openingVisualizer = false;
-                if (roomService != null) roomService.getDiagnostics().warn("visualizer.launch_failed");
+                if (roomService != null) roomService.getDiagnostics().error("visualizer.launch_failed", error);
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Не удалось открыть визуализатор")
+                        .setMessage("Android TV не смог запустить экран визуализации. Проверь обновление приложения и попробуй ещё раз.")
+                        .setPositiveButton("Понятно", null)
+                        .show();
             }
         });
 
@@ -427,7 +435,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         qrTitle.setTypeface(null, Typeface.BOLD);
         qrTitle.setLetterSpacing(0.12f);
         qrCard.addView(qrTitle);
-        TextView qrHint = text("Открой камеру телефона и наведи её на QR-код. Приложение откроется или предложит установку.",
+        TextView qrHint = text("Сканируй QR телефоном: можно подключиться к этой комнате или скачать обычную либо тестовую версию.",
                 14, Color.rgb(221, 228, 233));
         qrHint.setPadding(0, dp(8), 0, dp(8));
         qrCard.addView(qrHint);
@@ -442,8 +450,8 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         qrParams.gravity = Gravity.CENTER_HORIZONTAL;
         qrParams.setMargins(0, dp(4), 0, dp(12));
         qrCard.addView(qrView, qrParams);
-        qrView.setImageBitmap(makeQr(CONNECT_URL));
-        lastQrUrl = CONNECT_URL;
+        qrView.setImageBitmap(makeQr(QR_LANDING_URL));
+        lastQrUrl = QR_LANDING_URL;
 
         addressView = text("", 12, Color.rgb(168, 180, 190));
         qrCard.addView(addressView);
@@ -613,7 +621,18 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         if (localUrl.isEmpty()) {
             addressView.setText(R.string.tv_no_local_address);
         } else {
-            addressView.setText(getString(R.string.tv_qr_address, CONNECT_URL, localUrl));
+            addressView.setText(getString(R.string.tv_qr_address, QR_LANDING_URL, localUrl));
+        }
+        // Room credentials travel only in the URL fragment. Browsers do not send
+        // fragments to GitHub Pages; the landing page uses it only for the join action.
+        String qrUrl = localUrl.isEmpty()
+                ? QR_LANDING_URL : QR_LANDING_URL + "#room=" + Uri.encode(localUrl);
+        if (!qrUrl.equals(lastQrUrl)) {
+            Bitmap nextQr = makeQr(qrUrl);
+            if (nextQr != null) {
+                qrView.setImageBitmap(nextQr);
+                lastQrUrl = qrUrl;
+            }
         }
 
         deviceSummaryView.setText(getString(R.string.tv_connected_device_counts, service.getClientCount(), service.getDiscoveredPhoneCount()));
