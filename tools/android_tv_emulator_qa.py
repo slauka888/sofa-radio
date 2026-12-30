@@ -154,6 +154,28 @@ def select_visualizer_mode(fragment: str) -> None:
     print(f"Selected visualizer mode {fragment!r} at {x},{y}.")
 
 
+
+def check_email_share() -> None:
+    # Exercise the real TV button and confirm that the local ZIP is attached
+    # before Android presents the user's app chooser.
+    tap_text("Отправить отчёт")
+    deadline = time.time() + 12
+    activity_dump = ""
+    while time.time() < deadline:
+        activity_dump = adb("shell", "dumpsys", "activity", "activities").decode(
+            "utf-8", errors="replace"
+        )
+        if "ResolverActivity" in activity_dump or "ChooserActivity" in activity_dump:
+            break
+        time.sleep(0.5)
+    else:
+        raise AssertionError("Android share chooser did not open for the diagnostic report")
+
+    adb("shell", "run-as", PACKAGE, "test", "-s", "cache/sofa-radio-diagnostics.zip")
+    print("Email share chooser opened and the non-empty diagnostic ZIP is ready to attach.")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+
 def seed() -> None:
     # A one-second valid PCM WAV lets MediaPlayer prepare on the emulator even
     # though the emulator runner is started with -noaudio.
@@ -277,6 +299,8 @@ def main() -> None:
         check_primary_controls_visible()
     elif command == "select-queue":
         select_queue_item(sys.argv[2] if len(sys.argv) > 2 else "Khruangbin")
+    elif command == "check-email-share":
+        check_email_share()
     elif command == "check-visualizer-settings":
         check_visualizer_settings()
     elif command == "select-visualizer-mode":
