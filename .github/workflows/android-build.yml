@@ -247,7 +247,7 @@ jobs:
 
             # The default backdrop is transparent over the room dashboard. The
             # TV remote opens settings with OK/Menu, and left/right changes scene.
-            adb shell input keyevent KEYCODE_DPAD_CENTER
+            adb shell input keyevent KEYCODE_MENU
             sleep 2
             adb exec-out screencap -p > artifacts/android-tv/tv-visualizer-settings.png
             python3 tools/android_tv_emulator_qa.py check-visualizer-settings
