@@ -24,6 +24,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -113,6 +114,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         visualizerCanvas.setBrightness(brightness / 100f);
         applyOverlayStyle();
         applyTrackInfoVisibility();
+        updateFocusForMode();
         requestAudioPermissionWhenNeeded();
     }
 
@@ -150,6 +152,49 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
     @Override
     public void onBackPressed() {
         finish();
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (backgroundMode && event.getRepeatCount() == 0) {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                    || keyCode == KeyEvent.KEYCODE_ENTER
+                    || keyCode == KeyEvent.KEYCODE_MENU
+                    || keyCode == KeyEvent.KEYCODE_SETTINGS) {
+                showSettings();
+                return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                    || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    visualizerCanvas.previousScene();
+                } else {
+                    visualizerCanvas.nextScene();
+                }
+                settings.edit().putInt("scene_index", visualizerCanvas.getSceneIndex()).apply();
+                return true;
+            }
+        }
+        if (roomService != null && event.getRepeatCount() == 0) {
+            switch (keyCode) {
+                case KeyEvent.KEYCODE_MEDIA_PLAY:
+                    roomService.startPlayback();
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                    roomService.pausePlayback();
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                    roomService.togglePlayback();
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_NEXT:
+                    roomService.nextTrack();
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                    roomService.previousTrack();
+                    return true;
+            }
+        }
+        return super.onKeyDown(keyCode, event);
     }
 
     @Override
@@ -270,11 +315,30 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
 
     private void applyOverlayStyle() {
         int alpha = panelAlpha();
+        int visibility = backgroundMode ? View.GONE : View.VISIBLE;
         if (overlayHeader != null) {
+            overlayHeader.setVisibility(visibility);
             overlayHeader.setBackgroundColor(Color.argb(alpha, 7, 9, 20));
         }
         if (overlayFooter != null) {
+            overlayFooter.setVisibility(visibility);
             overlayFooter.setBackgroundColor(Color.argb(Math.min(235, alpha + 18), 7, 9, 20));
+        }
+    }
+
+    private void updateFocusForMode() {
+        if (backgroundMode) {
+            if (visualizerCanvas != null) {
+                visualizerCanvas.setFocusable(true);
+                visualizerCanvas.setFocusableInTouchMode(true);
+                visualizerCanvas.requestFocus();
+            }
+        } else if (sceneButton != null) {
+            if (visualizerCanvas != null) {
+                visualizerCanvas.setFocusable(false);
+                visualizerCanvas.setFocusableInTouchMode(false);
+            }
+            sceneButton.post(sceneButton::requestFocus);
         }
     }
 
@@ -288,6 +352,8 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         backgroundMode = enabled;
         settings.edit().putBoolean("background_mode", enabled).apply();
         if (visualizerCanvas != null) visualizerCanvas.setBackgroundMode(enabled);
+        applyOverlayStyle();
+        updateFocusForMode();
         if (roomService != null) {
             roomService.getDiagnostics().info(enabled
                     ? "visualizer.mode_room_backdrop" : "visualizer.mode_fullscreen");
@@ -817,6 +883,11 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
 
         void nextScene() {
             if (!scenes.isEmpty()) sceneIndex = (sceneIndex + 1) % scenes.size();
+            postInvalidate();
+        }
+
+        void previousScene() {
+            if (!scenes.isEmpty()) sceneIndex = (sceneIndex - 1 + scenes.size()) % scenes.size();
             postInvalidate();
         }
 
