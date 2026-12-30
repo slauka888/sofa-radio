@@ -484,7 +484,9 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         LinearLayout.LayoutParams toolParams = new LinearLayout.LayoutParams(0, dp(54), 1f);
         toolParams.setMargins(0, 0, dp(6), 0);
         toolsRow.addView(diagnosticsButton, toolParams);
-        toolsRow.addView(pcDiagnosticsButton, toolParams);
+        LinearLayout.LayoutParams pcToolParams = new LinearLayout.LayoutParams(0, dp(54), 1f);
+        pcToolParams.setMargins(0, 0, dp(6), 0);
+        toolsRow.addView(pcDiagnosticsButton, pcToolParams);
         toolsRow.addView(updateButton, new LinearLayout.LayoutParams(0, dp(54), 1f));
         devicesPanel.addView(toolsRow);
         devicesTab.setNextFocusDownId(diagnosticsButton.getId());
