@@ -17,6 +17,7 @@ import android.graphics.Shader;
 import android.media.audiofx.Visualizer;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.os.IBinder;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -55,11 +56,13 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
     private final Handler visualizerHandler = new Handler(Looper.getMainLooper());
     private Runnable noSignalTimeout;
     private boolean firstFftLogged;
+    private DiagnosticsLog diagnostics;
 
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             RoomHostService.LocalBinder local = (RoomHostService.LocalBinder) binder;
             roomService = local.getService();
+            diagnostics.info("visualizer.room_service_connected");
             roomService.attachObserver(VisualizerActivity.this);
             renderRoomState(roomService);
         }
@@ -67,6 +70,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         @Override public void onServiceDisconnected(ComponentName name) {
             if (roomService != null) roomService.detachObserver(VisualizerActivity.this);
             roomService = null;
+            diagnostics.warn("visualizer.room_service_disconnected");
             releaseVisualizer();
             setStatus("Соединение с музыкальной комнатой потеряно");
         }
@@ -78,6 +82,8 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         enterImmersiveMode();
         downloadExecutor = Executors.newSingleThreadExecutor();
+        diagnostics = new DiagnosticsLog(this);
+        diagnostics.info("visualizer.activity_created");
         buildScreen();
         visualizerCanvas.addDownloadedPresets(VisualizerPresetStore.readDownloaded(this));
         requestAudioPermissionWhenNeeded();
@@ -252,6 +258,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED) {
             permissionRequested = true;
+            diagnostics.info("visualizer.permission_granted");
             setStatus("Ждём аудиосессию плеера…");
             if (roomService != null) roomService.getDiagnostics().info("visualizer.permission_granted");
             attachVisualizerIfReady();
@@ -259,6 +266,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         }
         if (permissionRequested) return;
         permissionRequested = true;
+        diagnostics.info("visualizer.permission_prompt_shown");
         new AlertDialog.Builder(this)
                 .setTitle("Разрешение для визуализации")
                 .setMessage("Android требует разрешение на аудиоданные, чтобы визуализировать звук именно из плеера Sofa Radio. Микрофон не записывается, звук не сохраняется и никуда не отправляется.")
@@ -276,11 +284,13 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         if (requestCode != REQUEST_AUDIO_CAPTURE) return;
         if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             if (roomService != null) roomService.getDiagnostics().info("visualizer.permission_granted");
+            diagnostics.info("visualizer.permission_granted");
             setStatus("Разрешение получено. Подключаем звук плеера…");
             attachVisualizerIfReady();
         } else {
+            diagnostics.warn("visualizer.permission_denied");
             if (roomService != null) roomService.getDiagnostics().warn("visualizer.permission_denied");
-            setStatus("Разрешение не выдано: музыка не будет анализироваться для визуала");
+            setStatus("Нет разрешения на аудиоданные. Сцена работает в фоновом режиме без реакции на музыку.");
         }
     }
 
@@ -291,6 +301,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
 
     private void renderRoomState(RoomHostService service) {
         String title = service.getCurrentTrack();
+        diagnostics.info(title.isEmpty() ? "visualizer.room_empty" : "visualizer.room_track_available");
         trackLabel.setText(title.isEmpty() ? "Добавь музыку в общую очередь" : title);
         attachVisualizerIfReady();
     }
@@ -302,7 +313,8 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         int sessionId = roomService.getAudioSessionId();
         if (sessionId <= 0) {
             releaseVisualizer();
-            setStatus("Запусти трек — визуал подключится к звуку плеера");
+            diagnostics.warn("visualizer.audio_session_unavailable");
+            setStatus("Запусти трек — пока показываем фоновую сцену без анализа звука");
             return;
         }
         if (visualizer != null && attachedSessionId == sessionId) return;
@@ -354,13 +366,14 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
             visualizer = effect;
             attachedSessionId = sessionId;
             visualizerCanvas.setAudioSignalAvailable(false);
+            diagnostics.info("visualizer.capture_attached");
             setStatus("Эффект подключён. Проверяем, поступает ли звук…");
             noSignalTimeout = () -> {
                 if (visualizer == effect && !firstFftLogged) {
                     if (roomService != null) {
                         roomService.getDiagnostics().warn("visualizer.no_fft_signal");
                     }
-                    setStatus("Эффект подключён, но аудиосигнал не поступает. Проверь воспроизведение на ТВ.");
+                    setStatus("ТВ не отдаёт аудиоданные. Сцена продолжает анимацию; реакцию на музыку нужно проверить по диагностике.");
                 }
             };
             visualizerHandler.postDelayed(noSignalTimeout, 3000);
@@ -368,8 +381,9 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         } catch (RuntimeException error) {
             releaseVisualizer();
             visualizerCanvas.setAudioSignalAvailable(false);
+            diagnostics.error("visualizer.capture_attach_failed", error);
             if (roomService != null) roomService.getDiagnostics().warn("visualizer.capture_attach_failed");
-            setStatus("На этом ТВ недоступен захват аудиосессии: " + safeMessage(error));
+            setStatus("ТВ не предоставляет аудиозахват. Фоновая сцена работает; аудиореакция недоступна: " + safeMessage(error));
         }
     }
 
@@ -580,8 +594,13 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
                     int imaginary = data[imaginaryIndex];
                     float magnitude = (float) Math.sqrt(real * real + imaginary * imaginary);
                     target = Math.min(1f, (float) Math.pow(magnitude / 52f, 0.78));
+                } else if (audioSignalAvailable) {
+                    target = 0.025f;
                 } else {
-                    target = audioSignalAvailable ? 0.025f : 0.07f;
+                    float seconds = SystemClock.uptimeMillis() / 1000f;
+                    float pulse = (float) Math.sin(seconds * (1.25f + i * 0.017f) + i * 0.48f);
+                    float envelope = 0.5f + 0.5f * (float) Math.sin(seconds * 1.7f + 0.6f);
+                    target = 0.045f + 0.22f * (0.5f + 0.5f * pulse) * envelope;
                 }
                 levels[i] = levels[i] * 0.66f + target * 0.34f;
                 total += levels[i];
