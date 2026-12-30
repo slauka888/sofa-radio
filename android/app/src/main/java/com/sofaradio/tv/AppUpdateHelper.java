@@ -47,6 +47,8 @@ public final class AppUpdateHelper {
     private static final String PREF_DOWNLOAD_ID = "pending_download_id";
     private static final String PREF_DOWNLOAD_SHA256 = "pending_download_sha256";
     private static final String PREF_VERIFIED_DOWNLOAD_ID = "verified_download_id";
+    private static final String PREF_LAST_AUTOMATIC_CHECK = "last_automatic_check_ms";
+    private static final long AUTOMATIC_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L;
 
     private static final String CHANNEL_STABLE = "stable";
     private static final String CHANNEL_PREVIEW = "preview";
@@ -58,6 +60,7 @@ public final class AppUpdateHelper {
     private final SharedPreferences preferences;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean checksumVerificationRunning = new AtomicBoolean(false);
+    private final AtomicBoolean automaticCheckRunning = new AtomicBoolean(false);
 
     private AlertDialog progressDialog;
     private boolean receiverRegistered;
@@ -99,6 +102,7 @@ public final class AppUpdateHelper {
         resumed = true;
         installActivityStarted = false;
         inspectPendingDownload();
+        checkForUpdatesAutomatically();
     }
 
     public void onStop() {
@@ -118,6 +122,59 @@ public final class AppUpdateHelper {
     public void onDestroy() {
         disposed = true;
         executor.shutdownNow();
+    }
+
+    /**
+     * Checks the selected release channel once per day when the app comes to the
+     * foreground. It only offers an update; Android's installer still requires
+     * an explicit user confirmation.
+     */
+    private void checkForUpdatesAutomatically() {
+        if (disposed || !resumed || !isActivityAvailable()
+                || preferences.getLong(PREF_DOWNLOAD_ID, -1L) > 0
+                || (progressDialog != null && progressDialog.isShowing())) return;
+
+        long now = System.currentTimeMillis();
+        long lastCheck = preferences.getLong(PREF_LAST_AUTOMATIC_CHECK, 0L);
+        if (lastCheck > 0L && now - lastCheck < AUTOMATIC_CHECK_INTERVAL_MS) return;
+        if (!automaticCheckRunning.compareAndSet(false, true)) return;
+
+        executor.execute(() -> {
+            ReleaseInfo release = null;
+            String installed = null;
+            String channel = preferences.getString(PREF_CHANNEL, CHANNEL_STABLE);
+            try {
+                release = fetchLatestRelease(channel);
+                installed = installedVersion();
+            } catch (Exception ignored) {
+                // Update checks are best-effort. Manual checks show the detailed error.
+            } finally {
+                preferences.edit().putLong(PREF_LAST_AUTOMATIC_CHECK,
+                        System.currentTimeMillis()).apply();
+                automaticCheckRunning.set(false);
+            }
+
+            if (release == null || installed == null
+                    || AppVersionUtils.compare(release.version, installed) <= 0) return;
+
+            ReleaseInfo available = release;
+            String installedVersion = installed;
+            String channelName = CHANNEL_PREVIEW.equals(channel)
+                    ? "тестовом канале" : "стабильном канале";
+            activity.runOnUiThread(() -> {
+                if (!resumed || !isActivityAvailable()) return;
+                new AlertDialog.Builder(activity)
+                        .setTitle("Доступно обновление Sofa Radio")
+                        .setMessage("Установлена версия " + installedVersion + ".\n"
+                                + "Новая версия в " + channelName + ": "
+                                + available.version + ".\n\n"
+                                + "Скачать APK, проверить SHA-256 и открыть системный установщик Android?")
+                        .setNegativeButton("Позже", null)
+                        .setPositiveButton("Скачать и установить",
+                                (dialog, which) -> enqueueDownload(available))
+                        .show();
+            });
+        });
     }
 
     /** The user explicitly chooses the update stream; stable is the default. */
