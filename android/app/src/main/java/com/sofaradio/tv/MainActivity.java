@@ -3,6 +3,7 @@ package com.sofaradio.tv;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ComponentName;
+import android.content.ClipData;
 import android.content.res.ColorStateList;
 import android.content.Intent;
 import android.content.ServiceConnection;
@@ -31,6 +32,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.ProgressBar;
 
+import androidx.core.content.FileProvider;
+
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
 import com.google.zxing.MultiFormatWriter;
@@ -39,11 +42,8 @@ import com.google.zxing.common.BitMatrix;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Locale;
@@ -56,7 +56,6 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
     private static final String QR_LANDING_URL = "https://slauka888.github.io/sofa-radio/qr/";
     private final ExecutorService diagnosticExecutor = Executors.newSingleThreadExecutor();
-    private final ExecutorService receiverDiscoveryExecutor = Executors.newSingleThreadExecutor();
     private RoomHostService roomService;
     private boolean serviceBound;
     private boolean devicesPanelSelected;
@@ -471,8 +470,8 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         LinearLayout toolsRow = new LinearLayout(this);
         toolsRow.setOrientation(LinearLayout.HORIZONTAL);
-        Button diagnosticsButton = button("Диагностика на ПК", false);
-        diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
+        Button diagnosticsButton = button("Отправить отчёт по email", false);
+        diagnosticsButton.setOnClickListener(v -> sendDiagnosticsByEmail());
         Button updateButton = button("Проверить обновление", false);
         updateButton.setOnClickListener(v -> appUpdateHelper.checkForUpdates());
         LinearLayout.LayoutParams toolParams = new LinearLayout.LayoutParams(0, dp(54), 1f);
@@ -785,79 +784,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         return dot > 0 ? name.substring(0, dot) : name;
     }
 
-    private void discoverDiagnosticsReceiver() {
-        ProgressBar spinner = new ProgressBar(this);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.HORIZONTAL);
-        content.setGravity(Gravity.CENTER_VERTICAL);
-        content.setPadding(dp(22), dp(12), dp(22), dp(12));
-        content.addView(spinner, new LinearLayout.LayoutParams(dp(32), dp(32)));
-        TextView message = text("Ищем компьютеры с запущенным приёмником в домашней сети…", 15, Color.WHITE);
-        LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        messageParams.setMargins(dp(14), 0, 0, 0);
-        content.addView(message, messageParams);
-        AlertDialog searching = new AlertDialog.Builder(this)
-                .setTitle("Поиск компьютера")
-                .setView(content)
-                .setNegativeButton("Отмена", null)
-                .create();
-        java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
-        searching.setOnCancelListener(ignored -> cancelled.set(true));
-        searching.setOnShowListener(ignored -> searching.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
-            cancelled.set(true);
-            searching.dismiss();
-        }));
-        searching.show();
-
-        receiverDiscoveryExecutor.execute(() -> {
-            java.util.List<DiagnosticsReceiverDiscovery.Receiver> receivers;
-            try {
-                receivers = DiagnosticsReceiverDiscovery.discover(this);
-            } catch (Exception error) {
-                receivers = new java.util.ArrayList<>();
-            }
-            java.util.List<DiagnosticsReceiverDiscovery.Receiver> result = receivers;
-            runOnUiThread(() -> {
-                if (cancelled.get() || isFinishing()) return;
-                if (searching.isShowing()) searching.dismiss();
-                showDiagnosticsReceivers(result);
-            });
-        });
-    }
-
-    private void showDiagnosticsReceivers(java.util.List<DiagnosticsReceiverDiscovery.Receiver> receivers) {
-        if (receivers.isEmpty()) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Компьютер не найден")
-                    .setMessage("Запусти Sofa Radio Debug Receiver на компьютере и проверь, что он подключён к той же домашней сети. Если Windows спросит, разреши доступ для частной сети.")
-                    .setNegativeButton("Закрыть", null)
-                    .setPositiveButton("Искать снова", (dialog, which) -> discoverDiagnosticsReceiver())
-                    .show();
-            return;
-        }
-        if (receivers.size() == 1) {
-            confirmDiagnosticsReceiver(receivers.get(0));
-            return;
-        }
-        String[] names = new String[receivers.size()];
-        for (int i = 0; i < receivers.size(); i++) names[i] = receivers.get(i).displayName();
-        new AlertDialog.Builder(this)
-                .setTitle("Выбери компьютер")
-                .setItems(names, (dialog, which) -> confirmDiagnosticsReceiver(receivers.get(which)))
-                .setNegativeButton("Отмена", null)
-                .show();
-    }
-
-    private void confirmDiagnosticsReceiver(DiagnosticsReceiverDiscovery.Receiver receiver) {
-        new AlertDialog.Builder(this)
-                .setTitle("Отправить диагностику?")
-                .setMessage("Найден компьютер «" + receiver.displayName() + "». Отправить на него технический ZIP по домашней сети?")
-                .setNegativeButton("Отмена", null)
-                .setPositiveButton("Отправить", (dialog, which) -> sendDiagnosticsToPc(receiver))
-                .show();
-    }
-    private void sendDiagnosticsToPc(DiagnosticsReceiverDiscovery.Receiver receiver) {
+    private void sendDiagnosticsByEmail() {
         if (roomService == null) {
             if (statusView != null) statusView.setText("Служба комнаты пока не подключена.");
             return;
@@ -866,42 +793,42 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         JSONObject summary = roomService.buildDiagnosticsSummary();
         DiagnosticsLog diagnostics = roomService.getDiagnostics();
         diagnosticExecutor.execute(() -> {
-            File archive = new File(getCacheDir(), "sofa-radio-diagnostics.zip");
-            HttpURLConnection connection = null;
+            File archive = new File(getCacheDir(),
+                    "sofa-radio-diagnostics-" + System.currentTimeMillis() + ".zip");
             try {
+                diagnostics.info("diagnostics.email_share_requested");
                 diagnostics.exportZip(archive, summary);
-                URL url = new URL("http://" + receiver.host + ":" + receiver.port + "/upload");
-                connection = (HttpURLConnection) receiver.network.openConnection(url);
-                connection.setRequestMethod("POST");
-                connection.setConnectTimeout(7000);
-                connection.setReadTimeout(20000);
-                connection.setDoOutput(true);
-                connection.setUseCaches(false);
-                connection.setFixedLengthStreamingMode(archive.length());
-                connection.setRequestProperty("Content-Type", "application/zip");
-                connection.setRequestProperty("X-Sofa-Pin", receiver.pin);
-                try (InputStream input = new FileInputStream(archive);
-                     java.io.OutputStream output = connection.getOutputStream()) {
-                    byte[] buffer = new byte[8192];
-                    int read;
-                    while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
-                    output.flush();
-                }
-                int responseCode = connection.getResponseCode();
-                if (responseCode < 200 || responseCode >= 300) {
-                    throw new java.io.IOException("Receiver returned HTTP " + responseCode);
-                }
-                diagnostics.info("diagnostics.sent_to_pc");
+                Uri attachment = FileProvider.getUriForFile(this,
+                        getPackageName() + ".diagnostics.files", archive);
+                Intent email = new Intent(Intent.ACTION_SEND);
+                email.setType("application/zip");
+                email.putExtra(Intent.EXTRA_SUBJECT, "Sofa Radio — диагностический отчёт");
+                email.putExtra(Intent.EXTRA_EMAIL, new String[]{"SAPSANCHIK1989@GMAIL.COM"});
+                email.putExtra(Intent.EXTRA_TEXT,
+                        "Диагностический отчёт Sofa Radio приложен к письму.\n"
+                                + "Отчёт сформирован вручную из приложения.");
+                email.putExtra(Intent.EXTRA_STREAM, attachment);
+                email.setClipData(ClipData.newUri(getContentResolver(),
+                        "Sofa Radio diagnostic report", attachment));
+                email.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 runOnUiThread(() -> {
-                    if (statusView != null && !isFinishing()) statusView.setText(R.string.diagnostics_sent);
+                    if (isFinishing() || isDestroyed()) return;
+                    try {
+                        startActivity(Intent.createChooser(email, "Отправить диагностический отчёт"));
+                        if (statusView != null) statusView.setText(
+                                "Отчёт готов. Проверь письмо и нажми «Отправить» в почтовом приложении.");
+                    } catch (android.content.ActivityNotFoundException error) {
+                        diagnostics.error("diagnostics.email_app_not_found", error);
+                        if (statusView != null) statusView.setText(
+                                "Не найдено приложение для отправки почты. Установи Gmail или другой почтовый клиент.");
+                    }
                 });
             } catch (Exception error) {
-                diagnostics.error("diagnostics.send_failed", error);
+                diagnostics.error("diagnostics.email_share_failed", error);
                 runOnUiThread(() -> {
-                    if (statusView != null && !isFinishing()) statusView.setText(R.string.diagnostics_send_failed);
+                    if (statusView != null && !isFinishing()) statusView.setText(
+                            "Не удалось подготовить диагностическое письмо.");
                 });
-            } finally {
-                if (connection != null) connection.disconnect();
                 if (archive.exists()) archive.delete();
             }
         });
@@ -916,7 +843,6 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
             serviceBound = false;
         }
         roomService = null;
-        receiverDiscoveryExecutor.shutdownNow();
         diagnosticExecutor.shutdown();
         super.onDestroy();
     }
