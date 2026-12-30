@@ -549,7 +549,8 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
             scrollParams.height = scrollHeight;
             scroll.setLayoutParams(scrollParams);
         }
-        TextView dialogTitle = dialog.findViewById(android.R.id.alertTitle);
+        int titleId = getResources().getIdentifier("alertTitle", "id", "android");
+        TextView dialogTitle = titleId == 0 ? null : dialog.findViewById(titleId);
         if (dialogTitle != null) dialogTitle.setTextColor(Color.WHITE);
         Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         Button negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
@@ -1098,7 +1099,3 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
             paint.setStrokeWidth(1f);
             canvas.drawLine(width * 0.08f, centerY, width * 0.92f, centerY, paint);
             paint.setStyle(Paint.Style.FILL);
-            paint.setAlpha(255);
-        }
-    }
-}
