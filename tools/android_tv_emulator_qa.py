@@ -156,6 +156,9 @@ def select_visualizer_mode(fragment: str) -> None:
 
 
 def check_email_share() -> None:
+    # Diagnostics controls live on the Devices panel, not the Overview panel.
+    tap_text("Устройства")
+    time.sleep(0.5)
     # Exercise the real TV button and confirm that the local ZIP is attached
     # before Android presents the user's app chooser.
     tap_text("Отправить отчёт")
