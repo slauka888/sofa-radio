@@ -39,7 +39,8 @@
         <activity
             android:name=".PhoneControllerActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize"
-            android:exported="false" />
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".MainActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize"
