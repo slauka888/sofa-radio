@@ -71,6 +71,47 @@ def bounds_for(node: ET.Element) -> tuple[int, int, int, int]:
     return tuple(map(int, match.groups()))
 
 
+def find_text(root: ET.Element, fragment: str) -> ET.Element:
+    node = next(
+        (item for item in root.iter("node") if fragment in item.attrib.get("text", "")),
+        None,
+    )
+    if node is None:
+        visible = [item.attrib.get("text", "") for item in root.iter("node")]
+        raise AssertionError(f"Text {fragment!r} not found in TV hierarchy: {visible[-50:]}")
+    return node
+
+
+def tap_text(fragment: str) -> None:
+    root, _, _ = queue_hierarchy()
+    node = find_text(root, fragment)
+    left, top, right, bottom = bounds_for(node)
+    x, y = (left + right) // 2, (top + bottom) // 2
+    adb("shell", "input", "tap", str(x), str(y))
+    print(f"Tapped TV control {fragment!r} at {x},{y}.")
+
+
+def check_visualizer_settings() -> None:
+    root, _, _ = queue_hierarchy()
+    required = [
+        "Фон комнаты",
+        "Чистый полный экран",
+        "СЦЕНА",
+        "ЧУВСТВИТЕЛЬНОСТЬ К МУЗЫКЕ",
+        "ЯРКОСТЬ ВИЗУАЛА",
+        "ПРОЗРАЧНОСТЬ ПАНЕЛЕЙ",
+    ]
+    missing = []
+    for fragment in required:
+        try:
+            find_text(root, fragment)
+        except AssertionError:
+            missing.append(fragment)
+    if missing:
+        raise AssertionError(f"Visualizer settings are missing controls: {missing}")
+    print("Visualizer backdrop/fullscreen modes and all appearance controls are present.")
+
+
 def seed() -> None:
     # A one-second valid PCM WAV lets MediaPlayer prepare on the emulator even
     # though the emulator runner is started with -noaudio.
@@ -194,6 +235,12 @@ def main() -> None:
         check_primary_controls_visible()
     elif command == "select-queue":
         select_queue_item(sys.argv[2] if len(sys.argv) > 2 else "Khruangbin")
+    elif command == "check-visualizer-settings":
+        check_visualizer_settings()
+    elif command == "select-visualizer-mode":
+        if len(sys.argv) < 3:
+            raise SystemExit("select-visualizer-mode requires a text fragment")
+        tap_text(sys.argv[2])
     elif command == "check-selection":
         check_selection()
     else:
