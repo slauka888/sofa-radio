@@ -68,6 +68,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
     private int brightness = 85;
     private int overlayOpacity = 72;
     private float fftSensitivity = 1.0f;
+    private int savedSceneIndex;
     private ProgressBar downloadProgress;
     private ExecutorService downloadExecutor;
     private final Handler visualizerHandler = new Handler(Looper.getMainLooper());
@@ -105,6 +106,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         diagnostics.info("visualizer.activity_created");
         buildScreen();
         visualizerCanvas.addDownloadedPresets(VisualizerPresetStore.readDownloaded(this));
+        visualizerCanvas.selectScene(savedSceneIndex);
         visualizerCanvas.setBackgroundMode(backgroundMode);
         visualizerCanvas.setSensitivity(fftSensitivity);
         visualizerCanvas.setBrightness(brightness / 100f);
@@ -257,6 +259,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         overlayOpacity = Math.max(0, Math.min(100, settings.getInt("overlay_opacity", 72)));
         fftSensitivity = Math.max(0.5f, Math.min(2.5f,
                 settings.getFloat("fft_sensitivity", 1.0f)));
+        savedSceneIndex = Math.max(0, settings.getInt("scene_index", 0));
     }
 
     private int panelAlpha() {
@@ -726,6 +729,9 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         private volatile byte[] fft = new byte[0];
         private volatile byte[] waveform = new byte[0];
         private volatile boolean audioSignalAvailable;
+        private volatile boolean backgroundMode;
+        private volatile float sensitivity = 1.0f;
+        private volatile float brightness = 1.0f;
         private int sceneIndex;
 
         VisualizerCanvas(android.content.Context context) {
@@ -760,6 +766,33 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
 
         void setAudioSignalAvailable(boolean available) {
             audioSignalAvailable = available;
+            postInvalidate();
+        }
+
+        void setBackgroundMode(boolean enabled) {
+            backgroundMode = enabled;
+            postInvalidate();
+        }
+
+        void setSensitivity(float value) {
+            sensitivity = Math.max(0.5f, Math.min(2.5f, value));
+            postInvalidate();
+        }
+
+        void setBrightness(float value) {
+            brightness = Math.max(0.3f, Math.min(1f, value));
+            postInvalidate();
+        }
+
+        int getSceneCount() { return scenes.size(); }
+        int getSceneIndex() { return sceneIndex; }
+
+        String getSceneName(int index) {
+            return index >= 0 && index < scenes.size() ? scenes.get(index).name : "—";
+        }
+
+        void selectScene(int index) {
+            if (index >= 0 && index < scenes.size()) sceneIndex = index;
             postInvalidate();
         }
 
@@ -798,12 +831,19 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
 
             Scene scene = scenes.get(sceneIndex % scenes.size());
             int[] palette = scene.colors;
-            paint.setShader(new LinearGradient(0, 0, width, height,
-                    palette[0], palette[palette.length - 1], Shader.TileMode.CLAMP));
-            canvas.drawRect(0, 0, width, height, paint);
-            paint.setShader(null);
-            paint.setColor(Color.argb(105, 4, 6, 18));
-            canvas.drawRect(0, 0, width, height, paint);
+            if (backgroundMode) {
+                // The translucent Activity window lets the existing TV dashboard
+                // remain visible beneath the animated visualizer layer.
+                canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
+            } else {
+                paint.setShader(new LinearGradient(0, 0, width, height,
+                        palette[0], palette[palette.length - 1], Shader.TileMode.CLAMP));
+                paint.setAlpha(255);
+                canvas.drawRect(0, 0, width, height, paint);
+                paint.setShader(null);
+                paint.setColor(Color.argb(105, 4, 6, 18));
+                canvas.drawRect(0, 0, width, height, paint);
+            }
 
             float energy = updateLevels();
             drawAmbientGlow(canvas, width, height, palette, energy);
@@ -831,7 +871,8 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
                     int imaginaryIndex = Math.min(data.length - 1, bin * 2 + 1);
                     int imaginary = data[imaginaryIndex];
                     float magnitude = (float) Math.sqrt(real * real + imaginary * imaginary);
-                    target = Math.min(1f, (float) Math.pow(magnitude / 52f, 0.78));
+                    target = Math.min(1f, (float) Math.pow(
+                            (magnitude * sensitivity) / 52f, 0.78));
                 } else if (audioSignalAvailable) {
                     target = 0.025f;
                 } else {
@@ -846,16 +887,20 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
             return total / BAR_COUNT;
         }
 
+        private int scaledAlpha(int value) {
+            return Math.max(0, Math.min(255, Math.round(value * brightness)));
+        }
+
         private void drawAmbientGlow(Canvas canvas, int width, int height, int[] palette, float energy) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(palette[1]);
-            paint.setAlpha(18 + (int) (energy * 65));
+            paint.setAlpha(scaledAlpha(18 + (int) (energy * 65)));
             float radius = Math.min(width, height) * (0.2f + energy * 0.18f);
             canvas.drawCircle(width * 0.5f, height * 0.48f, radius, paint);
             paint.setColor(palette[2]);
-            paint.setAlpha(18);
+            paint.setAlpha(scaledAlpha(18));
             canvas.drawCircle(width * 0.18f, height * 0.35f, radius * 0.7f, paint);
-            paint.setAlpha(16);
+            paint.setAlpha(scaledAlpha(16));
             canvas.drawCircle(width * 0.82f, height * 0.62f, radius * 0.85f, paint);
         }
 
@@ -873,10 +918,10 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
                 float value = levels[i];
                 float barHeight = Math.max(4f, maxHeight * value);
                 rectangle.set(x, baseY - barHeight, x + barWidth, baseY);
-                paint.setAlpha(180 + (int) (70 * value));
+                paint.setAlpha(scaledAlpha(180 + (int) (70 * value)));
                 canvas.drawRoundRect(rectangle, barWidth * 0.45f, barWidth * 0.45f, paint);
                 rectangle.set(x, baseY + dp(9), x + barWidth, baseY + dp(9) + barHeight * 0.22f);
-                paint.setAlpha(35);
+                paint.setAlpha(scaledAlpha(35));
                 canvas.drawRoundRect(rectangle, barWidth * 0.35f, barWidth * 0.35f, paint);
             }
             paint.setShader(null);
@@ -889,7 +934,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
             float base = Math.min(width, height) * 0.19f;
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(2f, dp(2)));
-            paint.setColor(Color.argb(60, 255, 255, 255));
+            paint.setColor(Color.argb(scaledAlpha(60), 255, 255, 255));
             canvas.drawCircle(cx, cy, base * 0.82f, paint);
             canvas.drawCircle(cx, cy, base * (1.35f + energy * 0.15f), paint);
             for (int i = 0; i < BAR_COUNT; i++) {
@@ -901,7 +946,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
                 float x2 = cx + (float) Math.cos(angle) * outer;
                 float y2 = cy + (float) Math.sin(angle) * outer;
                 paint.setColor(palette[i % palette.length]);
-                paint.setAlpha(150 + (int) (105 * levels[i]));
+                paint.setAlpha(scaledAlpha(150 + (int) (105 * levels[i])));
                 paint.setStrokeWidth(Math.max(2f, dp(3)));
                 canvas.drawLine(x1, y1, x2, y2, paint);
             }
@@ -937,6 +982,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
             paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setShader(new LinearGradient(0, 0, width, 0,
                     palette[0], palette[palette.length - 1], Shader.TileMode.CLAMP));
+            paint.setAlpha(scaledAlpha(220));
             canvas.drawPath(path, paint);
             paint.setShader(null);
             paint.setColor(Color.argb(50, 255, 255, 255));
