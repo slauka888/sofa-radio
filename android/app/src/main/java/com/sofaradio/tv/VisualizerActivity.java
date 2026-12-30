@@ -397,7 +397,6 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(8), dp(14), dp(12));
         scroll.addView(content);
-
         TextView modeTitle = label("РЕЖИМ ОТОБРАЖЕНИЯ", 12, Color.rgb(183, 239, 103));
         modeTitle.setTypeface(null, android.graphics.Typeface.BOLD);
         modeTitle.setPadding(0, dp(4), 0, dp(6));
@@ -797,7 +796,6 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
             }
         });
     }
-
     private static final class Scene {
         final String name;
         final String style;
@@ -1099,3 +1097,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
             paint.setStrokeWidth(1f);
             canvas.drawLine(width * 0.08f, centerY, width * 0.92f, centerY, paint);
             paint.setStyle(Paint.Style.FILL);
+            paint.setAlpha(255);
+        }
+    }
+}
