@@ -107,6 +107,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         buildScreen();
         visualizerCanvas.addDownloadedPresets(VisualizerPresetStore.readDownloaded(this));
         visualizerCanvas.selectScene(savedSceneIndex);
+        updateSceneButton();
         visualizerCanvas.setBackgroundMode(backgroundMode);
         visualizerCanvas.setSensitivity(fftSensitivity);
         visualizerCanvas.setBrightness(brightness / 100f);
@@ -221,6 +222,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         sceneButton = actionButton("Следующая сцена");
         sceneButton.setOnClickListener(v -> {
             visualizerCanvas.nextScene();
+            settings.edit().putInt("scene_index", visualizerCanvas.getSceneIndex()).apply();
             updateSceneButton();
         });
         settingsButton = actionButton("Настройки");
@@ -256,14 +258,14 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         backgroundMode = settings.getBoolean("background_mode", true);
         showTrackInfo = settings.getBoolean("show_track_info", true);
         brightness = Math.max(30, Math.min(100, settings.getInt("brightness", 85)));
-        overlayOpacity = Math.max(0, Math.min(100, settings.getInt("overlay_opacity", 72)));
+        overlayOpacity = Math.max(0, Math.min(100, settings.getInt("overlay_opacity", 45)));
         fftSensitivity = Math.max(0.5f, Math.min(2.5f,
                 settings.getFloat("fft_sensitivity", 1.0f)));
         savedSceneIndex = Math.max(0, settings.getInt("scene_index", 0));
     }
 
     private int panelAlpha() {
-        return 28 + (overlayOpacity * 190 / 100);
+        return 218 - (overlayOpacity * 185 / 100);
     }
 
     private void applyOverlayStyle() {
@@ -951,10 +953,10 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
                 canvas.drawLine(x1, y1, x2, y2, paint);
             }
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.argb(110, 255, 255, 255));
+            paint.setColor(Color.argb(scaledAlpha(110), 255, 255, 255));
             canvas.drawCircle(cx, cy, base * (0.22f + energy * 0.08f), paint);
             paint.setColor(palette[0]);
-            paint.setAlpha(120);
+            paint.setAlpha(scaledAlpha(120));
             canvas.drawCircle(cx, cy, base * 0.1f, paint);
             paint.setAlpha(255);
         }
@@ -985,7 +987,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
             paint.setAlpha(scaledAlpha(220));
             canvas.drawPath(path, paint);
             paint.setShader(null);
-            paint.setColor(Color.argb(50, 255, 255, 255));
+            paint.setColor(Color.argb(scaledAlpha(50), 255, 255, 255));
             paint.setStrokeWidth(1f);
             canvas.drawLine(width * 0.08f, centerY, width * 0.92f, centerY, paint);
             paint.setStyle(Paint.Style.FILL);
