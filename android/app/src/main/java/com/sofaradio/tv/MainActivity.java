@@ -804,7 +804,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
                 email.setType("application/zip");
                 email.putExtra(Intent.EXTRA_SUBJECT, "Sofa Radio — диагностический отчёт");
                 email.putExtra(Intent.EXTRA_TEXT,
-                        "Диагностический отчёт Sofa Radio приложен к письму.\\n"
+                        "Диагностический отчёт Sofa Radio приложен к письму.\n"
                                 + "Отчёт сформирован вручную из приложения.");
                 email.putExtra(Intent.EXTRA_STREAM, attachment);
                 email.setClipData(ClipData.newUri(getContentResolver(),
