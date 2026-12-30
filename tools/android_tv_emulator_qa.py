@@ -102,43 +102,73 @@ def check_visualizer_settings() -> None:
         "Показывать название трека",
     ]
     seen: set[str] = set()
-    root, width, height = queue_hierarchy()
+    root, _, _ = queue_hierarchy()
 
-    def collect_visible(root: ET.Element) -> None:
-        visible = [node.attrib.get("text", "") for node in root.iter("node")]
+    def collect_visible(current: ET.Element) -> None:
+        visible = [node.attrib.get("text", "") for node in current.iter("node")]
         for fragment in required:
             if any(fragment in text for text in visible):
                 seen.add(fragment)
 
-    def swipe_content(start_fraction: float, end_fraction: float) -> None:
-        x = width // 2
-        start_y = int(height * start_fraction)
-        end_y = int(height * end_fraction)
-        adb("shell", "input", "swipe", str(x), str(start_y),
-            str(x), str(end_y), "350")
+    def scroll_bounds(current: ET.Element) -> tuple[int, int, int, int]:
+        node = next(
+            (item for item in current.iter("node")
+             if item.attrib.get("class") == "android.widget.ScrollView"),
+            None,
+        )
+        if node is None:
+            classes = [item.attrib.get("class", "") for item in current.iter("node")]
+            raise AssertionError(
+                f"Visualizer settings ScrollView not found in TV hierarchy: {classes[-30:]}"
+            )
+        bounds = bounds_for(node)
+        left, top, right, bottom = bounds
+        if right - left < 200 or bottom - top < 200:
+            raise AssertionError(f"Visualizer settings ScrollView has invalid bounds: {bounds}")
+        return bounds
 
-    # Settings intentionally live in a ScrollView so the complete set also
-    # fits 720p TVs. Check each viewport while scrolling, not one hierarchy dump.
-    for _ in range(6):
+    def swipe_scroll(current: ET.Element, down: bool) -> None:
+        left, top, right, bottom = scroll_bounds(current)
+        x = (left + right) // 2
+        # Both touch points stay safely inside the actual ScrollView bounds.
+        upper = top + int((bottom - top) * 0.25)
+        lower = bottom - int((bottom - top) * 0.20)
+        start_y, end_y = (lower, upper) if down else (upper, lower)
+        adb("shell", "input", "swipe", str(x), str(start_y),
+            str(x), str(end_y), "500")
+
+    # Scroll inside the measured settings viewport. Screen-relative swipes can
+    # start on the dialog's fixed action buttons and therefore never scroll it.
+    for _ in range(8):
         collect_visible(root)
         missing = [fragment for fragment in required if fragment not in seen]
         if not missing:
             break
-        swipe_content(0.80, 0.34)
+        swipe_scroll(root, down=True)
         root, _, _ = queue_hierarchy()
 
     missing = [fragment for fragment in required if fragment not in seen]
     if missing:
+        visible = [node.attrib.get("text", "") for node in root.iter("node")]
         raise AssertionError(
-            f"Visualizer settings are missing controls after scrolling: {missing}"
+            f"Visualizer settings are missing controls after scrolling: {missing}; "
+            f"last visible labels: {visible[-35:]}"
         )
 
-    # Leave the dialog at its top so the next step can select the fullscreen mode.
-    for _ in range(6):
-        visible = [node.attrib.get("text", "") for node in root.iter("node")]
-        if any("Чистый полный экран" in text for text in visible):
+    # Preserve a screenshot of the bottom settings as visual evidence.
+    screenshot_dir = Path("artifacts/android-tv")
+    screenshot_dir.mkdir(parents=True, exist_ok=True)
+    (screenshot_dir / "tv-visualizer-settings-bottom.png").write_bytes(
+        adb("exec-out", "screencap", "-p")
+    )
+
+    # Return to the top so the following fullscreen-mode selection is visible.
+    for _ in range(8):
+        collect_visible(root)
+        if any("Чистый полный экран" in node.attrib.get("text", "")
+               for node in root.iter("node")):
             break
-        swipe_content(0.34, 0.80)
+        swipe_scroll(root, down=False)
         root, _, _ = queue_hierarchy()
     find_text(root, "Чистый полный экран")
     print("Visualizer modes and all appearance controls are present across the scrollable settings.")
