@@ -233,6 +233,7 @@ jobs:
             adb shell input keyevent KEYCODE_DPAD_CENTER
             sleep 2
             adb exec-out screencap -p > artifacts/android-tv/tv-devices.png
+            python3 tools/android_tv_emulator_qa.py check-email-share
 
             adb shell pm grant com.sofaradio.tv android.permission.RECORD_AUDIO
             # Open the visualizer through the real TV UI; the Activity is intentionally not exported.
