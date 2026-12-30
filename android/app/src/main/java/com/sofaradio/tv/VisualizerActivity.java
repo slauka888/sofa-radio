@@ -250,6 +250,206 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         updateSceneButton();
     }
 
+    private void loadVisualizerSettings() {
+        backgroundMode = settings.getBoolean("background_mode", true);
+        showTrackInfo = settings.getBoolean("show_track_info", true);
+        brightness = Math.max(30, Math.min(100, settings.getInt("brightness", 85)));
+        overlayOpacity = Math.max(0, Math.min(100, settings.getInt("overlay_opacity", 72)));
+        fftSensitivity = Math.max(0.5f, Math.min(2.5f,
+                settings.getFloat("fft_sensitivity", 1.0f)));
+    }
+
+    private int panelAlpha() {
+        return 28 + (overlayOpacity * 190 / 100);
+    }
+
+    private void applyOverlayStyle() {
+        int alpha = panelAlpha();
+        if (overlayHeader != null) {
+            overlayHeader.setBackgroundColor(Color.argb(alpha, 7, 9, 20));
+        }
+        if (overlayFooter != null) {
+            overlayFooter.setBackgroundColor(Color.argb(Math.min(235, alpha + 18), 7, 9, 20));
+        }
+    }
+
+    private void applyTrackInfoVisibility() {
+        if (trackLabel != null) {
+            trackLabel.setVisibility(showTrackInfo ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void setBackgroundMode(boolean enabled) {
+        backgroundMode = enabled;
+        settings.edit().putBoolean("background_mode", enabled).apply();
+        if (visualizerCanvas != null) visualizerCanvas.setBackgroundMode(enabled);
+        if (roomService != null) {
+            roomService.getDiagnostics().info(enabled
+                    ? "visualizer.mode_room_backdrop" : "visualizer.mode_fullscreen");
+        }
+        setStatus(enabled ? "Визуализатор работает фоном под интерфейсом комнаты"
+                : "Полноэкранный режим визуализатора");
+    }
+
+    private void setSensitivity(float value) {
+        fftSensitivity = Math.max(0.5f, Math.min(2.5f, value));
+        settings.edit().putFloat("fft_sensitivity", fftSensitivity).apply();
+        if (visualizerCanvas != null) visualizerCanvas.setSensitivity(fftSensitivity);
+    }
+
+    private void setBrightness(int value) {
+        brightness = Math.max(30, Math.min(100, value));
+        settings.edit().putInt("brightness", brightness).apply();
+        if (visualizerCanvas != null) visualizerCanvas.setBrightness(brightness / 100f);
+    }
+
+    private void setOverlayOpacity(int value) {
+        overlayOpacity = Math.max(0, Math.min(100, value));
+        settings.edit().putInt("overlay_opacity", overlayOpacity).apply();
+        applyOverlayStyle();
+    }
+
+    private void showSettings() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(8), dp(14), dp(12));
+        scroll.addView(content);
+
+        TextView modeTitle = label("РЕЖИМ ОТОБРАЖЕНИЯ", 12, Color.rgb(183, 239, 103));
+        modeTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        modeTitle.setPadding(0, dp(4), 0, dp(6));
+        content.addView(modeTitle);
+
+        RadioGroup modeGroup = new RadioGroup(this);
+        modeGroup.setOrientation(LinearLayout.VERTICAL);
+        RadioButton backdropMode = new RadioButton(this);
+        backdropMode.setId(View.generateViewId());
+        backdropMode.setText("Фон комнаты — интерфейс остаётся поверх визуала");
+        backdropMode.setTextColor(Color.WHITE);
+        backdropMode.setTextSize(14);
+        RadioButton fullscreenMode = new RadioButton(this);
+        fullscreenMode.setId(View.generateViewId());
+        fullscreenMode.setText("Чистый полный экран — только визуализация");
+        fullscreenMode.setTextColor(Color.WHITE);
+        fullscreenMode.setTextSize(14);
+        modeGroup.addView(backdropMode);
+        modeGroup.addView(fullscreenMode);
+        backdropMode.setChecked(backgroundMode);
+        fullscreenMode.setChecked(!backgroundMode);
+        modeGroup.setOnCheckedChangeListener((group, checkedId) ->
+                setBackgroundMode(checkedId == backdropMode.getId()));
+        content.addView(modeGroup);
+
+        TextView sceneTitle = label("СЦЕНА", 12, Color.rgb(183, 239, 103));
+        sceneTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        sceneTitle.setPadding(0, dp(14), 0, dp(4));
+        content.addView(sceneTitle);
+        RadioGroup sceneGroup = new RadioGroup(this);
+        sceneGroup.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < visualizerCanvas.getSceneCount(); i++) {
+            RadioButton choice = new RadioButton(this);
+            choice.setId(View.generateViewId());
+            choice.setText(visualizerCanvas.getSceneName(i));
+            choice.setTextColor(Color.WHITE);
+            choice.setTextSize(14);
+            sceneGroup.addView(choice);
+            if (i == visualizerCanvas.getSceneIndex()) choice.setChecked(true);
+            final int sceneIndex = i;
+            choice.setOnClickListener(v -> {
+                visualizerCanvas.selectScene(sceneIndex);
+                updateSceneButton();
+                settings.edit().putInt("scene_index", sceneIndex).apply();
+            });
+        }
+        content.addView(sceneGroup);
+
+        TextView sensitivityTitle = label("ЧУВСТВИТЕЛЬНОСТЬ К МУЗЫКЕ", 12,
+                Color.rgb(183, 239, 103));
+        sensitivityTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        sensitivityTitle.setPadding(0, dp(14), 0, dp(2));
+        content.addView(sensitivityTitle);
+        TextView sensitivityValue = label("", 13, Color.WHITE);
+        content.addView(sensitivityValue);
+        SeekBar sensitivityBar = new SeekBar(this);
+        sensitivityBar.setMax(200);
+        sensitivityBar.setProgress(Math.round((fftSensitivity - 0.5f) * 100f));
+        sensitivityBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                float value = 0.5f + progress / 100f;
+                sensitivityValue.setText(String.format(java.util.Locale.ROOT, "%.1f×", value));
+                setSensitivity(value);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        sensitivityValue.setText(String.format(java.util.Locale.ROOT, "%.1f×", fftSensitivity));
+        content.addView(sensitivityBar);
+
+        TextView brightnessTitle = label("ЯРКОСТЬ ВИЗУАЛА", 12,
+                Color.rgb(183, 239, 103));
+        brightnessTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        brightnessTitle.setPadding(0, dp(14), 0, dp(2));
+        content.addView(brightnessTitle);
+        TextView brightnessValue = label(brightness + "%", 13, Color.WHITE);
+        content.addView(brightnessValue);
+        SeekBar brightnessBar = new SeekBar(this);
+        brightnessBar.setMax(100);
+        brightnessBar.setProgress(brightness);
+        brightnessBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int value = Math.max(30, progress);
+                brightnessValue.setText(value + "%");
+                setBrightness(value);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        content.addView(brightnessBar);
+
+        TextView opacityTitle = label("ПРОЗРАЧНОСТЬ ПАНЕЛЕЙ", 12,
+                Color.rgb(183, 239, 103));
+        opacityTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        opacityTitle.setPadding(0, dp(14), 0, dp(2));
+        content.addView(opacityTitle);
+        TextView opacityValue = label(overlayOpacity + "%", 13, Color.WHITE);
+        content.addView(opacityValue);
+        SeekBar opacityBar = new SeekBar(this);
+        opacityBar.setMax(100);
+        opacityBar.setProgress(overlayOpacity);
+        opacityBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                opacityValue.setText(progress + "%");
+                setOverlayOpacity(progress);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        content.addView(opacityBar);
+
+        CheckBox trackInfo = new CheckBox(this);
+        trackInfo.setText("Показывать название трека");
+        trackInfo.setTextColor(Color.WHITE);
+        trackInfo.setTextSize(14);
+        trackInfo.setChecked(showTrackInfo);
+        trackInfo.setOnCheckedChangeListener((button, checked) -> {
+            showTrackInfo = checked;
+            settings.edit().putBoolean("show_track_info", checked).apply();
+            applyTrackInfoVisibility();
+        });
+        LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        checkParams.setMargins(0, dp(12), 0, 0);
+        content.addView(trackInfo, checkParams);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Настройки визуализатора")
+                .setView(scroll)
+                .setPositiveButton("Готово", null)
+                .setNegativeButton("Закрыть", null)
+                .show();
+    }
+
     private TextView label(String value, int size, int color) {
         TextView view = new TextView(this);
         view.setText(value);
