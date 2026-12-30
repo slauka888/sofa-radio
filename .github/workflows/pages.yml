@@ -58,7 +58,7 @@ jobs:
               raise SystemExit("TV QR page script not found")
           script = html[start + len("<script>"):end]
           pathlib.Path("/tmp/sofa-radio-qr.js").write_text(script, encoding="utf-8")
-          for required in ("sofaradio://join", "releases/latest", "prerelease", "#room="):
+          for required in ("sofaradio://join", "releases/latest", "prerelease", "location.hash"):
               if required not in html and required not in script:
                   raise SystemExit("TV QR page is missing " + required)
           PY
