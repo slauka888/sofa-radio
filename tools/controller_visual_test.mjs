@@ -193,6 +193,97 @@ try {
     await page.close();
   }
 
+  const qrPage = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 1
+  });
+  qrPage.on('pageerror', error => errors.push('qr: ' + error.message));
+  const roomToken = 'abcDEF_0123456789-token';
+  const roomUrl = 'http://192.168.1.40:8787/?token=' + roomToken;
+  await qrPage.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'
+    });
+    window.__QR_FETCH_URLS__ = [];
+    window.fetch = async input => {
+      const url = String(input);
+      window.__QR_FETCH_URLS__.push(url);
+      if (url.endsWith('/latest')) {
+        return {
+          ok: true,
+          json: async () => ({
+            tag_name: 'v0.5.0',
+            draft: false,
+            prerelease: false,
+            assets: [{
+              name: 'sofa-radio.apk',
+              browser_download_url: 'https://github.com/slauka888/sofa-radio/releases/download/v0.5.0/sofa-radio.apk'
+            }]
+          })
+        };
+      }
+      return {
+        ok: true,
+        json: async () => [{
+          tag_name: 'v0.6.0-preview.191',
+          draft: false,
+          prerelease: true,
+          assets: [{
+            name: 'sofa-radio.apk',
+            browser_download_url: 'https://github.com/slauka888/sofa-radio/releases/download/v0.6.0-preview.191/sofa-radio.apk'
+          }]
+        }]
+      };
+    };
+  });
+  const qrHtml = pathToFileURL(path.resolve(here, '../qr/index.html')).href;
+  await qrPage.goto(qrHtml + '#room=' + encodeURIComponent(roomUrl));
+  await qrPage.locator('#preview-link').waitFor({ state: 'visible' });
+  assert.equal(await qrPage.locator('#join-section').isVisible(), true,
+    'Android QR page should offer direct room connection');
+  assert.equal(await qrPage.locator('#stable-version').innerText(), 'v0.5.0');
+  assert.equal(await qrPage.locator('#preview-version').innerText(), 'v0.6.0-preview.191');
+  const joinHref = await qrPage.locator('#join-link').getAttribute('href');
+  assert.ok(joinHref.startsWith('sofaradio://join?room='),
+    'QR page must pass the local room link into the Android app');
+  assert.ok(decodeURIComponent(joinHref).includes(roomToken),
+    'The app deep link should contain the TV room token');
+  const qrRequests = await qrPage.evaluate(() => window.__QR_FETCH_URLS__);
+  assert.ok(qrRequests.every(url => !url.includes('abcDEF_0123456789-token')),
+    'The TV room token must never be sent to GitHub Pages or release APIs');
+  await qrPage.screenshot({
+    path: path.join(outputDir, 'qr-entry-android.png'),
+    fullPage: true,
+    animations: 'disabled'
+  });
+  await qrPage.close();
+
+  const invalidQrPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await invalidQrPage.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'
+    });
+    window.fetch = async url => ({
+      ok: true,
+      json: async () => String(url).endsWith('/latest')
+        ? { tag_name: 'v0.5.0', assets: [] }
+        : []
+    });
+  });
+  await invalidQrPage.goto(qrHtml + '#room=' + encodeURIComponent(
+    'http://8.8.8.8:8787/?token=' + roomToken));
+  await invalidQrPage.locator('#stable-link').waitFor({ state: 'visible' });
+  assert.equal(await invalidQrPage.locator('#join-link').getAttribute('href'), 'sofaradio://join',
+    'A public IP address from a QR code must not be opened as a room');
+  await invalidQrPage.screenshot({
+    path: path.join(outputDir, 'qr-entry-invalid-room.png'),
+    fullPage: true,
+    animations: 'disabled'
+  });
+  await invalidQrPage.close();
+
   assert.deepEqual(errors, [], 'Browser runtime errors were reported');
   for (const expected of ['websocket.connect_started', 'websocket.connected', 'command.toggle', 'queue.opened', 'queue.closed']) {
     assert.ok(diagnosticEvents.includes(expected), 'Missing structured diagnostic event: ' + expected);

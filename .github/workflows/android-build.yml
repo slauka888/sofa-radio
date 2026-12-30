@@ -243,6 +243,18 @@ jobs:
             sleep 4
             adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.VisualizerActivity'
             adb exec-out screencap -p > artifacts/android-tv/tv-visualizer.png
+
+            # The default backdrop is transparent over the room dashboard. The
+            # TV remote opens settings with OK/Menu, and left/right changes scene.
+            adb shell input keyevent KEYCODE_DPAD_CENTER
+            sleep 2
+            adb exec-out screencap -p > artifacts/android-tv/tv-visualizer-settings.png
+            python3 tools/android_tv_emulator_qa.py check-visualizer-settings
+            python3 tools/android_tv_emulator_qa.py select-visualizer-mode "Чистый полный экран"
+            sleep 1
+            adb shell input keyevent KEYCODE_BACK
+            sleep 2
+            adb exec-out screencap -p > artifacts/android-tv/tv-visualizer-fullscreen.png
             adb shell run-as com.sofaradio.tv sh -c "grep -E 'visualizer\\.(capture_attached|fft_signal_received|no_fft_signal|capture_attach_failed|permission_denied)' files/diagnostics/events.jsonl" > artifacts/android-tv/visualizer-diagnostics.txt || true
             adb shell input keyevent KEYCODE_BACK
             sleep 1
@@ -253,6 +265,8 @@ jobs:
             test -s artifacts/android-tv/tv-queue-selected.png
             test -s artifacts/android-tv/tv-devices.png
             test -s artifacts/android-tv/tv-visualizer.png
+            test -s artifacts/android-tv/tv-visualizer-settings.png
+            test -s artifacts/android-tv/tv-visualizer-fullscreen.png
       - name: Upload Android TV emulator screenshots
         if: always()
         uses: actions/upload-artifact@v4

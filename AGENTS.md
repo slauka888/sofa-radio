@@ -91,6 +91,10 @@ Sofa Radio is a local-first shared-room music player. An Android TV is the room 
 4. Configure `main` branch protection: require pull requests and Android CI checks, and block force-push and branch deletion.
 5. Keep write access limited to trusted maintainers; fork-originated PR workflows do not receive repository secrets.
 
+## Recent QA finding (2026-12-30)
+- Android TV visualizer settings are intentionally scrollable. The first QA attempt on PR #5 (run 52686358620) failed because the test searched for every settings label in one accessibility-hierarchy snapshot without scrolling. The captured screenshot showed the dialog at the sensitivity control; brightness, panel transparency, and track-title controls were farther down the ScrollView, not missing from the implementation.
+- The regression check now scans successive scroll positions for all settings labels, then returns the dialog to its top before testing fullscreen-mode selection. Keep this check strict: do not remove appearance controls from the required set to make it pass.
+
 ## Before finishing any task
 1. Fetch current branch head and inspect relevant files; never rely on this snapshot as the current head.
 2. State intended behavior and identify risks before broad changes.

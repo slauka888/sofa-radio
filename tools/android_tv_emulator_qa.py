@@ -71,6 +71,109 @@ def bounds_for(node: ET.Element) -> tuple[int, int, int, int]:
     return tuple(map(int, match.groups()))
 
 
+def find_text(root: ET.Element, fragment: str) -> ET.Element:
+    node = next(
+        (item for item in root.iter("node") if fragment in item.attrib.get("text", "")),
+        None,
+    )
+    if node is None:
+        visible = [item.attrib.get("text", "") for item in root.iter("node")]
+        raise AssertionError(f"Text {fragment!r} not found in TV hierarchy: {visible[-50:]}")
+    return node
+
+
+def tap_text(fragment: str) -> None:
+    root, _, _ = queue_hierarchy()
+    node = find_text(root, fragment)
+    left, top, right, bottom = bounds_for(node)
+    x, y = (left + right) // 2, (top + bottom) // 2
+    adb("shell", "input", "tap", str(x), str(y))
+    print(f"Tapped TV control {fragment!r} at {x},{y}.")
+
+
+def check_visualizer_settings() -> None:
+    required = [
+        "Фон комнаты",
+        "Чистый полный экран",
+        "СЦЕНА",
+        "ЧУВСТВИТЕЛЬНОСТЬ К МУЗЫКЕ",
+        "ЯРКОСТЬ ВИЗУАЛА",
+        "ПРОЗРАЧНОСТЬ ПАНЕЛЕЙ",
+        "Показывать название трека",
+    ]
+    seen: set[str] = set()
+    root, _, _ = queue_hierarchy()
+
+    def collect_visible(current: ET.Element) -> None:
+        visible = [node.attrib.get("text", "") for node in current.iter("node")]
+        for fragment in required:
+            if any(fragment in text for text in visible):
+                seen.add(fragment)
+
+    def scroll_bounds(current: ET.Element) -> tuple[int, int, int, int]:
+        node = next(
+            (item for item in current.iter("node")
+             if item.attrib.get("class") == "android.widget.ScrollView"),
+            None,
+        )
+        if node is None:
+            classes = [item.attrib.get("class", "") for item in current.iter("node")]
+            raise AssertionError(
+                f"Visualizer settings ScrollView not found in TV hierarchy: {classes[-30:]}"
+            )
+        bounds = bounds_for(node)
+        left, top, right, bottom = bounds
+        if right - left < 200 or bottom - top < 200:
+            raise AssertionError(f"Visualizer settings ScrollView has invalid bounds: {bounds}")
+        return bounds
+
+    def swipe_scroll(current: ET.Element, down: bool) -> None:
+        left, top, right, bottom = scroll_bounds(current)
+        x = (left + right) // 2
+        # Both touch points stay safely inside the actual ScrollView bounds.
+        upper = top + int((bottom - top) * 0.25)
+        lower = bottom - int((bottom - top) * 0.20)
+        start_y, end_y = (lower, upper) if down else (upper, lower)
+        adb("shell", "input", "swipe", str(x), str(start_y),
+            str(x), str(end_y), "500")
+
+    # Scroll inside the measured settings viewport. Screen-relative swipes can
+    # start on the dialog's fixed action buttons and therefore never scroll it.
+    for _ in range(8):
+        collect_visible(root)
+        missing = [fragment for fragment in required if fragment not in seen]
+        if not missing:
+            break
+        swipe_scroll(root, down=True)
+        root, _, _ = queue_hierarchy()
+
+    missing = [fragment for fragment in required if fragment not in seen]
+    if missing:
+        visible = [node.attrib.get("text", "") for node in root.iter("node")]
+        raise AssertionError(
+            f"Visualizer settings are missing controls after scrolling: {missing}; "
+            f"last visible labels: {visible[-35:]}"
+        )
+
+    # Preserve a screenshot of the bottom settings as visual evidence.
+    screenshot_dir = Path("artifacts/android-tv")
+    screenshot_dir.mkdir(parents=True, exist_ok=True)
+    (screenshot_dir / "tv-visualizer-settings-bottom.png").write_bytes(
+        adb("exec-out", "screencap", "-p")
+    )
+
+    # Return to the top so the following fullscreen-mode selection is visible.
+    for _ in range(8):
+        collect_visible(root)
+        if any("Чистый полный экран" in node.attrib.get("text", "")
+               for node in root.iter("node")):
+            break
+        swipe_scroll(root, down=False)
+        root, _, _ = queue_hierarchy()
+    find_text(root, "Чистый полный экран")
+    print("Visualizer modes and all appearance controls are present across the scrollable settings.")
+
+
 def seed() -> None:
     # A one-second valid PCM WAV lets MediaPlayer prepare on the emulator even
     # though the emulator runner is started with -noaudio.
@@ -194,6 +297,12 @@ def main() -> None:
         check_primary_controls_visible()
     elif command == "select-queue":
         select_queue_item(sys.argv[2] if len(sys.argv) > 2 else "Khruangbin")
+    elif command == "check-visualizer-settings":
+        check_visualizer_settings()
+    elif command == "select-visualizer-mode":
+        if len(sys.argv) < 3:
+            raise SystemExit("select-visualizer-mode requires a text fragment")
+        tap_text(sys.argv[2])
     elif command == "check-selection":
         check_selection()
     else:

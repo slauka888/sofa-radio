@@ -16,6 +16,29 @@ The preview workflows upload PNG screenshots as Actions artifacts named:
 - `sofa-radio-android-tv-emulator-preview`
 - `sofa-radio-android-phone-emulator-preview` (discovery, connected WebView, queue-open state and local diagnostics event log)
 
+## TV QR entry and app updates
+
+The TV QR page lives at `/qr/`. It offers three explicit actions on Android:
+- Connect to the current TV room through `sofaradio://join`.
+- Download the latest stable release.
+- Download the latest published preview release.
+
+The TV room URL and room token are embedded in the URL fragment, not in the path or query sent to GitHub Pages. The landing page validates private IPv4, port 8787 and token shape before building the app deep link. The Android app validates the room link again before loading it in WebView. When the app is older and cannot consume the room URL directly, the normal mDNS discovery path remains the fallback. The legacy `/connect/` URL redirects to this landing page.
+
+The new Android app checks its selected release channel once per day on foreground resume. It only prompts when a newer compatible APK exists. Downloads from the in-app updater are checked against the GitHub SHA-256 digest before Android's system installer opens. Android still asks the user to confirm installation. Preview installs default to the preview channel when no channel preference exists; stable installs default to stable. An older installed version that predates these changes cannot run the new updater, so the QR page remains the bootstrap path for installing the new build.
+
+CI checks the Android QR landing page with a simulated Android browser, a valid private room link and an invalid public-IP link. It verifies the join URI, stable/preview release labels, and that the room token is not sent to the GitHub APIs.
+
+## Visualizer display modes and settings
+
+The full-screen visualizer can run in either opaque immersive mode or as a translucent layer above the existing TV room dashboard. Backdrop mode keeps the player, transport controls and queue visible underneath the spectrum. The dashboard cards and visualizer header/footer use translucent surfaces. Settings are reachable with the TV remote and persist locally: scene, FFT sensitivity, visual brightness, panel transparency and track-title visibility.
+
+TV emulator QA should capture both the default room-backdrop view and the settings panel. Physical TV QA must also confirm that the transparent Activity window correctly reveals the underlying dashboard on the device firmware.
+
+## Physical TV visualizer triage
+
+The visualizer renders its background scene even when a TV denies the Android audio-capture effect. That fallback is animated but is not audio-reactive. Only an actual FFT callback proves that the TV exposes the player's audio session. Local diagnostics distinguish permission denied, missing audio session, capture attach failure, attached effect with no FFT, and a received FFT signal. The user-facing status must not describe fallback animation as successful music visualization.
+
 ## Privacy-safe controller diagnostics
 
 The controller page emits only fixed event identifiers to the Android WebView console. `PhoneControllerActivity` accepts an allow-list and writes mapped names to the existing local `DiagnosticsLog`.

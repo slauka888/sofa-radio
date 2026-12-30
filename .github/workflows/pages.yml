@@ -40,13 +40,29 @@ jobs:
           start = html.rfind("<script>")
           end = html.find("</script>", start)
           if start < 0 or end < 0:
-              raise SystemExit("Universal connect script not found")
+              raise SystemExit("Legacy QR redirect script not found")
           script = html[start + len("<script>"):end]
           pathlib.Path("/tmp/sofa-radio-connect.js").write_text(script, encoding="utf-8")
-          if "releases/latest/download/sofa-radio.apk" not in html:
-              raise SystemExit("Stable APK download URL missing")
+          if "../qr/" not in html:
+              raise SystemExit("Legacy QR page must forward to the QR choice page")
           PY
           node --check /tmp/sofa-radio-connect.js
+      - name: Validate TV QR landing page
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          html = pathlib.Path("qr/index.html").read_text(encoding="utf-8")
+          start = html.rfind("<script>")
+          end = html.find("</script>", start)
+          if start < 0 or end < 0:
+              raise SystemExit("TV QR page script not found")
+          script = html[start + len("<script>"):end]
+          pathlib.Path("/tmp/sofa-radio-qr.js").write_text(script, encoding="utf-8")
+          for required in ("sofaradio://join", "releases/latest", "prerelease", "location.hash"):
+              if required not in html and required not in script:
+                  raise SystemExit("TV QR page is missing " + required)
+          PY
+          node --check /tmp/sofa-radio-qr.js
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
