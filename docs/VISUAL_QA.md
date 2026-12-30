@@ -29,6 +29,12 @@ The new Android app checks its selected release channel once per day on foregrou
 
 CI checks the Android QR landing page with a simulated Android browser, a valid private room link and an invalid public-IP link. It verifies the join URI, stable/preview release labels, and that the room token is not sent to the GitHub APIs.
 
+## Visualizer display modes and settings
+
+The full-screen visualizer can run in either opaque immersive mode or as a translucent layer above the existing TV room dashboard. Backdrop mode keeps the player, transport controls and queue visible underneath the spectrum. The dashboard cards and visualizer header/footer use translucent surfaces. Settings are reachable with the TV remote and persist locally: scene, FFT sensitivity, visual brightness, panel transparency and track-title visibility.
+
+TV emulator QA should capture both the default room-backdrop view and the settings panel. Physical TV QA must also confirm that the transparent Activity window correctly reveals the underlying dashboard on the device firmware.
+
 ## Physical TV visualizer triage
 
 The visualizer renders its background scene even when a TV denies the Android audio-capture effect. That fallback is animated but is not audio-reactive. Only an actual FFT callback proves that the TV exposes the player's audio session. Local diagnostics distinguish permission denied, missing audio session, capture attach failure, attached effect with no FFT, and a received FFT signal. The user-facing status must not describe fallback animation as successful music visualization.
