@@ -243,7 +243,18 @@ jobs:
             sleep 4
             adb shell dumpsys activity activities | grep -Fq 'com.sofaradio.tv/.VisualizerActivity'
             adb exec-out screencap -p > artifacts/android-tv/tv-visualizer.png
+
+            # Open visualizer settings through the native TV UI and verify the
+            # backdrop/fullscreen modes plus the audio and appearance controls.
+            adb shell uiautomator dump /sdcard/sofa-window.xml >/dev/null
+            python3 -c 'import re, subprocess; xml = subprocess.check_output(["adb", "shell", "cat", "/sdcard/sofa-window.xml"], text=True); pattern = "text=" + chr(34) + "Настройки" + chr(34) + "[^>]*bounds=" + chr(34) + r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]" + chr(34); match = re.search(pattern, xml); assert match, "Visualizer settings button not found"; left, top, right, bottom = map(int, match.groups()); x = (left + right) // 2; y = (top + bottom) // 2; subprocess.check_call(["adb", "shell", "input", "tap", str(x), str(y)])'
+            sleep 2
+            adb exec-out screencap -p > artifacts/android-tv/tv-visualizer-settings.png
+            adb shell uiautomator dump /sdcard/sofa-settings.xml >/dev/null
+            python3 -c 'import subprocess; xml = subprocess.check_output(["adb", "shell", "cat", "/sdcard/sofa-settings.xml"], text=True); required = ["Фон комнаты", "Чистый полный экран", "ЧУВСТВИТЕЛЬНОСТЬ К МУЗЫКЕ", "ЯРКОСТЬ ВИЗУАЛА", "ПРОЗРАЧНОСТЬ ПАНЕЛЕЙ"]; missing = [item for item in required if item not in xml]; assert not missing, "Visualizer settings missing: " + str(missing)'
             adb shell run-as com.sofaradio.tv sh -c "grep -E 'visualizer\\.(capture_attached|fft_signal_received|no_fft_signal|capture_attach_failed|permission_denied)' files/diagnostics/events.jsonl" > artifacts/android-tv/visualizer-diagnostics.txt || true
+            adb shell input keyevent KEYCODE_BACK
+            sleep 1
             adb shell input keyevent KEYCODE_BACK
             sleep 1
             test -s artifacts/android-tv/tv-overview.png
@@ -253,6 +264,7 @@ jobs:
             test -s artifacts/android-tv/tv-queue-selected.png
             test -s artifacts/android-tv/tv-devices.png
             test -s artifacts/android-tv/tv-visualizer.png
+            test -s artifacts/android-tv/tv-visualizer-settings.png
       - name: Upload Android TV emulator screenshots
         if: always()
         uses: actions/upload-artifact@v4
