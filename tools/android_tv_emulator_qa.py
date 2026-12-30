@@ -95,7 +95,7 @@ def tap_text(fragment: str) -> None:
 def assert_diagnostic_event(event: str) -> None:
     adb(
         "shell", "run-as", PACKAGE, "grep", "-F", "-q",
-        f"'"event":"{event}"'",
+        f"'\"event\":\"{event}\"'",
         "files/diagnostics/events.jsonl",
     )
 
