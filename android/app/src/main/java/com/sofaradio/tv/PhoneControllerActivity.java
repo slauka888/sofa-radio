@@ -88,6 +88,29 @@ public final class PhoneControllerActivity extends Activity {
             diagnostics.info("phone.debug_webview_preview_opened");
             openRoom(previewUrl, "Тестовая комната");
         }
+        handleJoinIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleJoinIntent(intent);
+    }
+
+    private void handleJoinIntent(Intent intent) {
+        if (intent == null) return;
+        Uri link = intent.getData();
+        if (link == null || !"sofaradio".equalsIgnoreCase(link.getScheme())
+                || !"join".equalsIgnoreCase(link.getHost())) return;
+        String roomUrl = link.getQueryParameter("room");
+        if (RoomLinkUtils.isValidLocalRoomUrl(roomUrl)) {
+            diagnostics.info("phone.qr_room_link_opened");
+            openRoom(roomUrl, "Телевизор по QR");
+        } else {
+            diagnostics.info("phone.qr_join_requested");
+            setStatus("Ищем телевизор в этой домашней сети…");
+        }
     }
 
     private boolean isAllowedDebugPreviewUrl(String value) {
