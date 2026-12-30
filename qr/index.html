@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101018">
+<meta name="description" content="Подключение к комнате и обновление Sofa Radio.">
+<title>Sofa Radio — QR-подключение</title>
+<style>
+:root{color-scheme:dark;--bg:#101018;--panel:#1b1b29;--line:#303044;--muted:#a3a3b8;--accent:#b5f36d;--blue:#a9c9ff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 82% 0,#34305a 0,transparent 44%),var(--bg);color:#f7f5ff;font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:620px;margin:0 auto;padding:34px 18px 42px}
+.brand{font-size:23px;font-weight:900;letter-spacing:1.5px}.brand span{color:var(--accent)}
+.card{margin-top:22px;padding:22px;border:1px solid var(--line);border-radius:22px;background:#1b1b29eF}
+.eyebrow{font-size:11px;font-weight:800;letter-spacing:1.3px;color:var(--accent)}
+h1{font-size:30px;line-height:1.13;margin:8px 0 10px}
+h2{font-size:18px;margin:0 0 5px}
+p{color:var(--muted);margin:8px 0}
+.status{padding:12px 14px;border-radius:13px;background:#252538;color:var(--accent);margin:16px 0}
+.actions{display:grid;gap:10px;margin-top:14px}
+a.action{display:block;text-align:center;padding:14px 16px;border-radius:13px;text-decoration:none;font-weight:800;border:1px solid var(--line);background:#29293b;color:#f7f5ff}
+a.primary{background:var(--accent);color:#141414;border-color:var(--accent)}
+a.preview{border-color:#596b91;color:var(--blue)}
+a[hidden]{display:none!important}
+.rule{height:1px;background:var(--line);margin:20px 0}
+.small{font-size:12px;color:var(--muted)}
+.version{display:block;font-size:12px;font-weight:500;opacity:.82;margin-top:2px}
+#install-state{min-height:22px}
+@media(min-width:520px){main{padding-top:48px}.card{padding:26px}h1{font-size:34px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">SOFA <span>RADIO</span></div>
+  <section class="card">
+    <div class="eyebrow">ТВОЯ ДОМАШНЯЯ МУЗЫКАЛЬНАЯ КОМНАТА</div>
+    <h1>Что сделать с Sofa Radio?</h1>
+    <p>Подключись к комнате на телевизоре или установи нужную версию приложения.</p>
+    <div class="status" id="status" role="status" aria-live="polite">Проверяем QR-ссылку…</div>
+
+    <div id="join-section" hidden>
+      <h2>Подключение к комнате</h2>
+      <p id="join-description">Открой пульт и подключись к этому телевизору.</p>
+      <div class="actions">
+        <a class="action primary" id="join-link" href="sofaradio://join">Подключиться к комнате</a>
+      </div>
+      <p class="small">Телефон должен быть в той же домашней Wi‑Fi сети, что и телевизор.</p>
+      <div class="rule"></div>
+    </div>
+
+    <div id="download-section">
+      <h2>Установка или обновление</h2>
+      <p>Обе сборки подписаны тем же сертификатом. Android предложит подтвердить установку.</p>
+      <div class="actions">
+        <a class="action primary" id="stable-link" href="https://github.com/slauka888/sofa-radio/releases/latest/download/sofa-radio.apk">
+          Скачать официальную версию <span class="version" id="stable-version">Stable</span>
+        </a>
+        <a class="action preview" id="preview-link" href="#" hidden>
+          Скачать тестовую версию <span class="version" id="preview-version">Preview</span>
+        </a>
+      </div>
+      <p class="small" id="install-state">Получаем доступные версии из опубликованных релизов GitHub…</p>
+    </div>
+    <div id="ios-note" hidden>
+      <p>Android APK предназначен только для Android TV и телефонов Android. Версия iPhone пока не опубликована.</p>
+    </div>
+  </section>
+  <p class="small" style="text-align:center;margin-top:18px">Sofa Radio · локальная сеть · без аккаунта и облачного аудиосервера</p>
+</main>
+<script>
+(function(){
+  'use strict';
+  const OWNER='slauka888';
+  const REPO='sofa-radio';
+  const RELEASES='https://api.github.com/repos/'+OWNER+'/'+REPO+'/releases';
+  const stableLink=document.getElementById('stable-link');
+  const previewLink=document.getElementById('preview-link');
+  const status=document.getElementById('status');
+  const installState=document.getElementById('install-state');
+  const joinSection=document.getElementById('join-section');
+  const joinLink=document.getElementById('join-link');
+  const isAndroid=/Android/i.test(navigator.userAgent||'');
+  const isApple=/iPhone|iPad|iPod/i.test(navigator.userAgent||'');
+
+  function validRoomUrl(value){
+    try{
+      const u=new URL(value);
+      if(u.protocol!=='http:'||u.port!=='8787'||u.username||u.password||u.pathname!=='/'||u.hash)return false;
+      const ip=u.hostname.split('.').map(Number);
+      if(ip.length!==4||ip.some(n=>!Number.isInteger(n)||n<0||n>255))return false;
+      const lan=ip[0]===10||(ip[0]===172&&ip[1]>=16&&ip[1]<=31)||(ip[0]===192&&ip[1]===168);
+      const tokens=u.searchParams.getAll('token');
+      return lan&&tokens.length===1&&/^[A-Za-z0-9_-]{16,64}$/.test(tokens[0]||'');
+    }catch(e){return false}
+  }
+
+  // The TV embeds its private room URL in the fragment. URL fragments are not
+  // sent in the HTTP request to GitHub Pages, so the room token stays local.
+  const room=new URLSearchParams(location.hash.replace(/^#/,'')).get('room');
+  if(isAndroid){
+    joinSection.hidden=false;
+    if(room&&validRoomUrl(room)){
+      joinLink.href='sofaradio://join?room='+encodeURIComponent(room);
+      document.getElementById('join-description').textContent='Откроем пульт сразу для комнаты на этом телевизоре.';
+      status.textContent='QR-код телевизора распознан. Выбери действие.';
+    }else{
+      joinLink.href='sofaradio://join';
+      document.getElementById('join-description').textContent='Открой приложение: оно найдёт телевизор в той же домашней сети.';
+      status.textContent='Можно подключиться через поиск телевизора или обновить приложение.';
+    }
+  }else if(isApple){
+    document.getElementById('ios-note').hidden=false;
+    joinSection.hidden=true;
+    status.textContent='iPhone / iPad';
+    installState.textContent='Android APK нельзя установить на iPhone или iPad.';
+  }else{
+    joinSection.hidden=true;
+    status.textContent='Открой эту страницу на телефоне Android, чтобы подключиться или установить приложение.';
+  }
+
+  async function loadReleases(){
+    const headers={'Accept':'application/vnd.github+json'};
+    try{
+      const responses=await Promise.all([
+        fetch(RELEASES+'/latest',{headers:headers}).then(r=>{if(!r.ok)throw new Error('stable');return r.json()}),
+        fetch(RELEASES+'?per_page=30',{headers:headers}).then(r=>{if(!r.ok)throw new Error('preview');return r.json()})
+      ]);
+      const stable=responses[0];
+      const stableAsset=(stable.assets||[]).find(a=>a.name==='sofa-radio.apk');
+      if(stableAsset){
+        stableLink.href=stableAsset.browser_download_url;
+        document.getElementById('stable-version').textContent=stable.tag_name||'Последняя stable';
+      }else{
+        stableLink.href='https://github.com/'+OWNER+'/'+REPO+'/releases/latest';
+        document.getElementById('stable-version').textContent='Открыть страницу релиза';
+      }
+
+      const preview=(responses[1]||[]).find(r=>!r.draft&&r.prerelease&&(r.assets||[]).some(a=>a.name==='sofa-radio.apk'));
+      if(preview){
+        const asset=preview.assets.find(a=>a.name==='sofa-radio.apk');
+        previewLink.href=asset.browser_download_url;
+        document.getElementById('preview-version').textContent=preview.tag_name||'Последняя preview';
+        previewLink.hidden=false;
+      }else{
+        previewLink.hidden=true;
+      }
+      installState.textContent='Выбери канал. Установка начнётся только после нажатия на соответствующую версию.';
+    }catch(e){
+      stableLink.href='https://github.com/'+OWNER+'/'+REPO+'/releases/latest/download/sofa-radio.apk';
+      document.getElementById('stable-version').textContent='Последняя stable';
+      installState.textContent='Не удалось получить список версий. Ссылка на официальный стабильный APK всё ещё доступна; preview можно открыть на странице релизов.';
+      previewLink.href='https://github.com/'+OWNER+'/'+REPO+'/releases';
+      document.getElementById('preview-version').textContent='Открыть страницу Preview';
+      previewLink.hidden=false;
+    }
+  }
+
+  if(!isApple)loadReleases();
+})();
+</script>
+</body>
+</html>
