@@ -142,6 +142,10 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     @Override
     protected void onResume() {
         super.onResume();
+        // A translucent visualizer keeps this Activity visible, so onStop may not
+        // run while the overlay is open. Clear the launch guard on return so a
+        // later Home/background transition still follows the normal pause policy.
+        openingVisualizer = false;
         if (appUpdateHelper != null) appUpdateHelper.onResume();
     }
 
