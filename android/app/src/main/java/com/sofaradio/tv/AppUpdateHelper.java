@@ -34,8 +34,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * User-initiated stable/preview updater. Downloads are SHA-256 checked before
- * Android's system installer is opened; installation is never silent.
+ * Foreground and user-initiated stable/preview updater. Downloads are SHA-256
+ * checked before Android's system installer is opened; installation is never silent.
  */
 public final class AppUpdateHelper {
     private static final String STABLE_RELEASE_API =
