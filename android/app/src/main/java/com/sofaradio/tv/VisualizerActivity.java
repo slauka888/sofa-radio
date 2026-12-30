@@ -355,10 +355,8 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         settings.edit().putBoolean("background_mode", enabled).apply();
         if (visualizerCanvas != null) visualizerCanvas.setBackgroundMode(enabled);
         applyOverlayStyle();
-        if (roomService != null) {
-            roomService.getDiagnostics().info(enabled
-                    ? "visualizer.mode_room_backdrop" : "visualizer.mode_fullscreen");
-        }
+        diagnostics.info(enabled
+                ? "visualizer.mode_room_backdrop" : "visualizer.mode_fullscreen");
         setStatus(enabled ? "Визуализатор работает фоном под интерфейсом комнаты"
                 : "Полноэкранный режим визуализатора");
     }
@@ -387,6 +385,13 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         scroll.setVerticalScrollBarEnabled(true);
         scroll.setScrollbarFadingEnabled(false);
         scroll.setSmoothScrollingEnabled(true);
+        final boolean[] settingsScrollLogged = {false};
+        scroll.setOnScrollChangeListener((view, scrollX, scrollY, oldScrollX, oldScrollY) -> {
+            if (scrollY > 0 && !settingsScrollLogged[0]) {
+                settingsScrollLogged[0] = true;
+                diagnostics.info("visualizer.settings_scrolled");
+            }
+        });
         scroll.setBackgroundColor(Color.rgb(16, 22, 34));
         scroll.setFocusable(true);
         scroll.setFocusableInTouchMode(true);
@@ -555,6 +560,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         Button negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
         if (positive != null) positive.setTextColor(Color.rgb(183, 239, 103));
         if (negative != null) negative.setTextColor(Color.rgb(205, 211, 232));
+        diagnostics.info("visualizer.settings_opened");
     }
 
     private TextView label(String value, int size, int color) {
