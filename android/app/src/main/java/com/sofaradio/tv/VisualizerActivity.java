@@ -399,11 +399,11 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         TextView brightnessValue = label(brightness + "%", 13, Color.WHITE);
         content.addView(brightnessValue);
         SeekBar brightnessBar = new SeekBar(this);
-        brightnessBar.setMax(100);
-        brightnessBar.setProgress(brightness);
+        brightnessBar.setMax(70);
+        brightnessBar.setProgress(brightness - 30);
         brightnessBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                int value = Math.max(30, progress);
+                int value = progress + 30;
                 brightnessValue.setText(value + "%");
                 setBrightness(value);
             }
