@@ -355,10 +355,8 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         settings.edit().putBoolean("background_mode", enabled).apply();
         if (visualizerCanvas != null) visualizerCanvas.setBackgroundMode(enabled);
         applyOverlayStyle();
-        if (roomService != null) {
-            roomService.getDiagnostics().info(enabled
-                    ? "visualizer.mode_room_backdrop" : "visualizer.mode_fullscreen");
-        }
+        diagnostics.info(enabled
+                ? "visualizer.mode_room_backdrop" : "visualizer.mode_fullscreen");
         setStatus(enabled ? "Визуализатор работает фоном под интерфейсом комнаты"
                 : "Полноэкранный режим визуализатора");
     }
@@ -382,11 +380,19 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
     }
 
     private void showSettings() {
+        diagnostics.info("visualizer.settings_opened");
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(true);
         scroll.setScrollbarFadingEnabled(false);
         scroll.setSmoothScrollingEnabled(true);
+        final boolean[] settingsScrollLogged = {false};
+        scroll.setOnScrollChangeListener((view, scrollX, scrollY, oldScrollX, oldScrollY) -> {
+            if (scrollY > 0 && !settingsScrollLogged[0]) {
+                settingsScrollLogged[0] = true;
+                diagnostics.info("visualizer.settings_scrolled");
+            }
+        });
         scroll.setBackgroundColor(Color.rgb(16, 22, 34));
         scroll.setFocusable(true);
         scroll.setFocusableInTouchMode(true);

@@ -3,6 +3,7 @@ package com.sofaradio.tv;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ComponentName;
+import android.content.ClipData;
 import android.content.res.ColorStateList;
 import android.content.Intent;
 import android.content.ServiceConnection;
@@ -30,6 +31,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.ProgressBar;
+
+import androidx.core.content.FileProvider;
 
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
@@ -471,19 +474,27 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
 
         LinearLayout toolsRow = new LinearLayout(this);
         toolsRow.setOrientation(LinearLayout.HORIZONTAL);
-        Button diagnosticsButton = button("Диагностика на ПК", false);
-        diagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
+        Button diagnosticsButton = button("Отправить отчёт", true);
+        diagnosticsButton.setContentDescription("Подготовить диагностический отчёт для отправки по электронной почте");
+        diagnosticsButton.setOnClickListener(v -> sendDiagnosticsByEmail());
+        Button pcDiagnosticsButton = button("Диагностика на ПК", false);
+        pcDiagnosticsButton.setOnClickListener(v -> discoverDiagnosticsReceiver());
         Button updateButton = button("Проверить обновление", false);
         updateButton.setOnClickListener(v -> appUpdateHelper.checkForUpdates());
         LinearLayout.LayoutParams toolParams = new LinearLayout.LayoutParams(0, dp(54), 1f);
-        toolParams.setMargins(0, 0, dp(8), 0);
+        toolParams.setMargins(0, 0, dp(6), 0);
         toolsRow.addView(diagnosticsButton, toolParams);
+        LinearLayout.LayoutParams pcToolParams = new LinearLayout.LayoutParams(0, dp(54), 1f);
+        pcToolParams.setMargins(0, 0, dp(6), 0);
+        toolsRow.addView(pcDiagnosticsButton, pcToolParams);
         toolsRow.addView(updateButton, new LinearLayout.LayoutParams(0, dp(54), 1f));
         devicesPanel.addView(toolsRow);
         devicesTab.setNextFocusDownId(diagnosticsButton.getId());
         diagnosticsButton.setNextFocusUpId(devicesTab.getId());
-        diagnosticsButton.setNextFocusRightId(updateButton.getId());
-        updateButton.setNextFocusLeftId(diagnosticsButton.getId());
+        diagnosticsButton.setNextFocusRightId(pcDiagnosticsButton.getId());
+        pcDiagnosticsButton.setNextFocusLeftId(diagnosticsButton.getId());
+        pcDiagnosticsButton.setNextFocusRightId(updateButton.getId());
+        updateButton.setNextFocusLeftId(pcDiagnosticsButton.getId());
 
         overviewTab.setOnClickListener(v -> showPanel(false));
         devicesTab.setOnClickListener(v -> showPanel(true));
@@ -783,6 +794,56 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
     private String stripExtension(String name) {
         int dot = name.lastIndexOf('.');
         return dot > 0 ? name.substring(0, dot) : name;
+    }
+
+    private void sendDiagnosticsByEmail() {
+        if (roomService == null) {
+            if (statusView != null) statusView.setText("Служба комнаты пока не подключена.");
+            return;
+        }
+        if (statusView != null) statusView.setText("Готовим диагностический ZIP…");
+        JSONObject summary = roomService.buildDiagnosticsSummary();
+        DiagnosticsLog diagnostics = roomService.getDiagnostics();
+        diagnosticExecutor.execute(() -> {
+            File archive = new File(getCacheDir(), "sofa-radio-diagnostics.zip");
+            try {
+                diagnostics.exportZip(archive, summary);
+                Uri attachment = FileProvider.getUriForFile(
+                        MainActivity.this,
+                        getPackageName() + ".diagnostics.provider",
+                        archive);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    try {
+                        Intent email = new Intent(Intent.ACTION_SEND);
+                        email.setType("application/zip");
+                        email.putExtra(Intent.EXTRA_SUBJECT, "Sofa Radio — диагностический отчёт");
+                        email.putExtra(Intent.EXTRA_TEXT,
+                                "Диагностический отчёт Sofa Radio во вложении.\n"
+                                + "Отправка выполняется вручную после подтверждения в почтовом приложении.");
+                        email.putExtra(Intent.EXTRA_STREAM, attachment);
+                        email.setClipData(ClipData.newUri(
+                                getContentResolver(), "Sofa Radio diagnostics", attachment));
+                        email.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        diagnostics.info("diagnostics.email_composer_opened");
+                        startActivity(Intent.createChooser(email, "Отправить диагностический отчёт"));
+                        if (statusView != null) statusView.setText(
+                                "Отчёт подготовлен. Проверь адрес и нажми «Отправить» в почте.");
+                    } catch (Exception error) {
+                        diagnostics.error("diagnostics.email_share_failed", error);
+                        if (statusView != null) statusView.setText(
+                                "Не удалось открыть почтовое приложение. Проверь, что установлена почта.");
+                    }
+                });
+            } catch (Exception error) {
+                diagnostics.error("diagnostics.email_archive_failed", error);
+                runOnUiThread(() -> {
+                    if (statusView != null && !isFinishing()) {
+                        statusView.setText("Не удалось собрать диагностический отчёт.");
+                    }
+                });
+            }
+        });
     }
 
     private void discoverDiagnosticsReceiver() {

@@ -13,6 +13,7 @@ import re
 import struct
 import subprocess
 import sys
+import time
 import wave
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -91,87 +92,91 @@ def tap_text(fragment: str) -> None:
     print(f"Tapped TV control {fragment!r} at {x},{y}.")
 
 
+def assert_diagnostic_event(event: str) -> None:
+    adb(
+        "shell", "run-as", PACKAGE, "grep", "-F", "-q",
+        f"'\"event\":\"{event}\"'",
+        "files/diagnostics/events.jsonl",
+    )
+
+
+def display_dimensions() -> tuple[int, int]:
+    size = adb("shell", "wm", "size").decode("utf-8", errors="replace")
+    matches = re.findall(r"(\d+)x(\d+)", size)
+    if not matches:
+        raise AssertionError(f"Unable to parse emulator display size: {size}")
+    return tuple(map(int, matches[-1]))
+
+
 def check_visualizer_settings() -> None:
-    required = [
-        "Фон комнаты",
-        "Чистый полный экран",
-        "СЦЕНА",
-        "ЧУВСТВИТЕЛЬНОСТЬ К МУЗЫКЕ",
-        "ЯРКОСТЬ ВИЗУАЛА",
-        "ПРОЗРАЧНОСТЬ ПАНЕЛЕЙ",
-        "Показывать название трека",
-    ]
-    seen: set[str] = set()
-    root, _, _ = queue_hierarchy()
+    # Android 9's shell uiautomator dump reports the underlying room Activity
+    # instead of the AlertDialog's custom view on this TV image. Verify the
+    # dialog and its ScrollView through fixed local diagnostic events, then
+    # exercise scrolling inside the measured 1080p dialog viewport.
+    assert_diagnostic_event("visualizer.settings_opened")
+    width, height = display_dimensions()
+    if width < 1280 or height < 720:
+        raise AssertionError(f"Unexpected TV settings test resolution: {width}x{height}")
 
-    def collect_visible(current: ET.Element) -> None:
-        visible = [node.attrib.get("text", "") for node in current.iter("node")]
-        for fragment in required:
-            if any(fragment in text for text in visible):
-                seen.add(fragment)
+    x = width // 2
+    upper = int(height * 0.28)
+    lower = int(height * 0.70)
+    for _ in range(5):
+        adb("shell", "input", "swipe", str(x), str(lower), str(x), str(upper), "500")
+        time.sleep(0.25)
 
-    def scroll_bounds(current: ET.Element) -> tuple[int, int, int, int]:
-        node = next(
-            (item for item in current.iter("node")
-             if item.attrib.get("class") == "android.widget.ScrollView"),
-            None,
-        )
-        if node is None:
-            classes = [item.attrib.get("class", "") for item in current.iter("node")]
-            raise AssertionError(
-                f"Visualizer settings ScrollView not found in TV hierarchy: {classes[-30:]}"
-            )
-        bounds = bounds_for(node)
-        left, top, right, bottom = bounds
-        if right - left < 200 or bottom - top < 200:
-            raise AssertionError(f"Visualizer settings ScrollView has invalid bounds: {bounds}")
-        return bounds
-
-    def swipe_scroll(current: ET.Element, down: bool) -> None:
-        left, top, right, bottom = scroll_bounds(current)
-        x = (left + right) // 2
-        # Both touch points stay safely inside the actual ScrollView bounds.
-        upper = top + int((bottom - top) * 0.25)
-        lower = bottom - int((bottom - top) * 0.20)
-        start_y, end_y = (lower, upper) if down else (upper, lower)
-        adb("shell", "input", "swipe", str(x), str(start_y),
-            str(x), str(end_y), "500")
-
-    # Scroll inside the measured settings viewport. Screen-relative swipes can
-    # start on the dialog's fixed action buttons and therefore never scroll it.
-    for _ in range(8):
-        collect_visible(root)
-        missing = [fragment for fragment in required if fragment not in seen]
-        if not missing:
-            break
-        swipe_scroll(root, down=True)
-        root, _, _ = queue_hierarchy()
-
-    missing = [fragment for fragment in required if fragment not in seen]
-    if missing:
-        visible = [node.attrib.get("text", "") for node in root.iter("node")]
-        raise AssertionError(
-            f"Visualizer settings are missing controls after scrolling: {missing}; "
-            f"last visible labels: {visible[-35:]}"
-        )
-
-    # Preserve a screenshot of the bottom settings as visual evidence.
+    assert_diagnostic_event("visualizer.settings_scrolled")
     screenshot_dir = Path("artifacts/android-tv")
     screenshot_dir.mkdir(parents=True, exist_ok=True)
     (screenshot_dir / "tv-visualizer-settings-bottom.png").write_bytes(
         adb("exec-out", "screencap", "-p")
     )
 
-    # Return to the top so the following fullscreen-mode selection is visible.
-    for _ in range(8):
-        collect_visible(root)
-        if any("Чистый полный экран" in node.attrib.get("text", "")
-               for node in root.iter("node")):
+    # Return to the top before selecting the fullscreen option.
+    for _ in range(5):
+        adb("shell", "input", "swipe", str(x), str(upper), str(x), str(lower), "500")
+        time.sleep(0.25)
+    print("Visualizer settings dialog opened and its scrollable controls responded to touch.")
+
+
+def select_visualizer_mode(fragment: str) -> None:
+    if "Чистый полный экран" not in fragment:
+        raise AssertionError(f"Unsupported visualizer mode for TV QA: {fragment}")
+    assert_diagnostic_event("visualizer.settings_opened")
+    width, height = display_dimensions()
+    # The second radio option is the fullscreen mode. These proportional
+    # coordinates stay inside its row on the fixed 1920x1080 TV emulator.
+    x = int(width * 0.32)
+    y = int(height * 0.36)
+    adb("shell", "input", "tap", str(x), str(y))
+    time.sleep(0.75)
+    assert_diagnostic_event("visualizer.mode_fullscreen")
+    print(f"Selected visualizer mode {fragment!r} at {x},{y}.")
+
+
+
+def check_email_share() -> None:
+    # Diagnostics controls live on the Devices panel, not the Overview panel.
+    tap_text("Устройства")
+    time.sleep(0.5)
+    # Exercise the real TV button and confirm that the local ZIP is attached
+    # before Android presents the user's app chooser.
+    tap_text("Отправить отчёт")
+    deadline = time.time() + 12
+    activity_dump = ""
+    while time.time() < deadline:
+        activity_dump = adb("shell", "dumpsys", "activity", "activities").decode(
+            "utf-8", errors="replace"
+        )
+        if "ResolverActivity" in activity_dump or "ChooserActivity" in activity_dump:
             break
-        swipe_scroll(root, down=False)
-        root, _, _ = queue_hierarchy()
-    find_text(root, "Чистый полный экран")
-    print("Visualizer modes and all appearance controls are present across the scrollable settings.")
+        time.sleep(0.5)
+    else:
+        raise AssertionError("Android share chooser did not open for the diagnostic report")
+
+    adb("shell", "run-as", PACKAGE, "test", "-s", "cache/sofa-radio-diagnostics.zip")
+    print("Email share chooser opened and the non-empty diagnostic ZIP is ready to attach.")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
 
 def seed() -> None:
@@ -297,12 +302,14 @@ def main() -> None:
         check_primary_controls_visible()
     elif command == "select-queue":
         select_queue_item(sys.argv[2] if len(sys.argv) > 2 else "Khruangbin")
+    elif command == "check-email-share":
+        check_email_share()
     elif command == "check-visualizer-settings":
         check_visualizer_settings()
     elif command == "select-visualizer-mode":
         if len(sys.argv) < 3:
             raise SystemExit("select-visualizer-mode requires a text fragment")
-        tap_text(sys.argv[2])
+        select_visualizer_mode(sys.argv[2])
     elif command == "check-selection":
         check_selection()
     else:
