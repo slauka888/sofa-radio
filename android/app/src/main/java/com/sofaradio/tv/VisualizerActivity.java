@@ -344,6 +344,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
                             visualizerCanvas.setFft(fft);
                             if (source == visualizer && !firstFftLogged) {
                                 firstFftLogged = true;
+                                diagnostics.info("visualizer.fft_signal_received");
                                 visualizerHandler.removeCallbacks(noSignalTimeout);
                                 visualizerCanvas.setAudioSignalAvailable(true);
                                 if (roomService != null) {
@@ -370,6 +371,7 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
             setStatus("Эффект подключён. Проверяем, поступает ли звук…");
             noSignalTimeout = () -> {
                 if (visualizer == effect && !firstFftLogged) {
+                    diagnostics.warn("visualizer.no_fft_signal");
                     if (roomService != null) {
                         roomService.getDiagnostics().warn("visualizer.no_fft_signal");
                     }
@@ -408,7 +410,11 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         }
         attachedSessionId = -1;
         firstFftLogged = false;
-        if (visualizerCanvas != null) visualizerCanvas.setAudioSignalAvailable(false);
+        if (visualizerCanvas != null) {
+            visualizerCanvas.setFft(new byte[0]);
+            visualizerCanvas.setWaveform(new byte[0]);
+            visualizerCanvas.setAudioSignalAvailable(false);
+        }
     }
 
     private void setStatus(String value) {
