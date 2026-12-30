@@ -92,7 +92,6 @@ def tap_text(fragment: str) -> None:
 
 
 def check_visualizer_settings() -> None:
-    root, _, _ = queue_hierarchy()
     required = [
         "Фон комнаты",
         "Чистый полный экран",
@@ -100,16 +99,49 @@ def check_visualizer_settings() -> None:
         "ЧУВСТВИТЕЛЬНОСТЬ К МУЗЫКЕ",
         "ЯРКОСТЬ ВИЗУАЛА",
         "ПРОЗРАЧНОСТЬ ПАНЕЛЕЙ",
+        "Показывать название трека",
     ]
-    missing = []
-    for fragment in required:
-        try:
-            find_text(root, fragment)
-        except AssertionError:
-            missing.append(fragment)
+    seen: set[str] = set()
+    root, width, height = queue_hierarchy()
+
+    def collect_visible(root: ET.Element) -> None:
+        visible = [node.attrib.get("text", "") for node in root.iter("node")]
+        for fragment in required:
+            if any(fragment in text for text in visible):
+                seen.add(fragment)
+
+    def swipe_content(start_fraction: float, end_fraction: float) -> None:
+        x = width // 2
+        start_y = int(height * start_fraction)
+        end_y = int(height * end_fraction)
+        adb("shell", "input", "swipe", str(x), str(start_y),
+            str(x), str(end_y), "350")
+
+    # Settings intentionally live in a ScrollView so the complete set also
+    # fits 720p TVs. Check each viewport while scrolling, not one hierarchy dump.
+    for _ in range(6):
+        collect_visible(root)
+        missing = [fragment for fragment in required if fragment not in seen]
+        if not missing:
+            break
+        swipe_content(0.80, 0.34)
+        root, _, _ = queue_hierarchy()
+
+    missing = [fragment for fragment in required if fragment not in seen]
     if missing:
-        raise AssertionError(f"Visualizer settings are missing controls: {missing}")
-    print("Visualizer backdrop/fullscreen modes and all appearance controls are present.")
+        raise AssertionError(
+            f"Visualizer settings are missing controls after scrolling: {missing}"
+        )
+
+    # Leave the dialog at its top so the next step can select the fullscreen mode.
+    for _ in range(6):
+        visible = [node.attrib.get("text", "") for node in root.iter("node")]
+        if any("Чистый полный экран" in text for text in visible):
+            break
+        swipe_content(0.34, 0.80)
+        root, _, _ = queue_hierarchy()
+    find_text(root, "Чистый полный экран")
+    print("Visualizer modes and all appearance controls are present across the scrollable settings.")
 
 
 def seed() -> None:
