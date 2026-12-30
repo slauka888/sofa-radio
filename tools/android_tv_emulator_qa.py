@@ -102,7 +102,7 @@ def assert_diagnostic_event(event: str) -> None:
 
 def display_dimensions() -> tuple[int, int]:
     size = adb("shell", "wm", "size").decode("utf-8", errors="replace")
-    matches = re.findall(r"(\\d+)x(\\d+)", size)
+    matches = re.findall(r"(\d+)x(\d+)", size)
     if not matches:
         raise AssertionError(f"Unable to parse emulator display size: {size}")
     return tuple(map(int, matches[-1]))
