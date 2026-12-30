@@ -519,7 +519,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
         GradientDrawable background = new GradientDrawable();
         background.setShape(GradientDrawable.RECTANGLE);
         background.setCornerRadius(dp(18));
-        background.setColor(Color.argb(208, 20, 28, 36));
+        background.setColor(Color.argb(190, 20, 28, 36));
         background.setStroke(dp(1), Color.rgb(42, 55, 66));
         layout.setBackground(background);
         return layout;
