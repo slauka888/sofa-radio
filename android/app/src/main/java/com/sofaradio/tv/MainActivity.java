@@ -803,6 +803,7 @@ public final class MainActivity extends Activity implements RoomHostService.Obse
                 Intent email = new Intent(Intent.ACTION_SEND);
                 email.setType("application/zip");
                 email.putExtra(Intent.EXTRA_SUBJECT, "Sofa Radio — диагностический отчёт");
+                email.putExtra(Intent.EXTRA_EMAIL, new String[]{"SAPSANCHIK1989@GMAIL.COM"});
                 email.putExtra(Intent.EXTRA_TEXT,
                         "Диагностический отчёт Sofa Radio приложен к письму.\n"
                                 + "Отчёт сформирован вручную из приложения.");
