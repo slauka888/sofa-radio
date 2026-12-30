@@ -353,7 +353,6 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         settings.edit().putBoolean("background_mode", enabled).apply();
         if (visualizerCanvas != null) visualizerCanvas.setBackgroundMode(enabled);
         applyOverlayStyle();
-        updateFocusForMode();
         if (roomService != null) {
             roomService.getDiagnostics().info(enabled
                     ? "visualizer.mode_room_backdrop" : "visualizer.mode_fullscreen");
@@ -513,12 +512,14 @@ public final class VisualizerActivity extends Activity implements RoomHostServic
         checkParams.setMargins(0, dp(12), 0, 0);
         content.addView(trackInfo, checkParams);
 
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Настройки визуализатора")
                 .setView(scroll)
                 .setPositiveButton("Готово", null)
                 .setNegativeButton("Закрыть", null)
-                .show();
+                .create();
+        dialog.setOnDismissListener(ignored -> updateFocusForMode());
+        dialog.show();
     }
 
     private TextView label(String value, int size, int color) {
