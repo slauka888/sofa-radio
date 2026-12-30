@@ -129,6 +129,15 @@ public final class AppUpdateHelper {
      * foreground. It only offers an update; Android's installer still requires
      * an explicit user confirmation.
      */
+    private String defaultUpdateChannel() {
+        try {
+            return installedVersion().contains("-preview.")
+                    ? CHANNEL_PREVIEW : CHANNEL_STABLE;
+        } catch (Exception ignored) {
+            return CHANNEL_STABLE;
+        }
+    }
+
     private void checkForUpdatesAutomatically() {
         if (disposed || !resumed || !isActivityAvailable()
                 || preferences.getLong(PREF_DOWNLOAD_ID, -1L) > 0
@@ -142,7 +151,7 @@ public final class AppUpdateHelper {
         executor.execute(() -> {
             ReleaseInfo release = null;
             String installed = null;
-            String channel = preferences.getString(PREF_CHANNEL, CHANNEL_STABLE);
+            String channel = preferences.getString(PREF_CHANNEL, defaultUpdateChannel());
             try {
                 release = fetchLatestRelease(channel);
                 installed = installedVersion();
@@ -180,7 +189,7 @@ public final class AppUpdateHelper {
     /** The user explicitly chooses the update stream; stable is the default. */
     public void checkForUpdates() {
         if (disposed || !isActivityAvailable()) return;
-        String savedChannel = preferences.getString(PREF_CHANNEL, CHANNEL_STABLE);
+        String savedChannel = preferences.getString(PREF_CHANNEL, defaultUpdateChannel());
         int selected = CHANNEL_PREVIEW.equals(savedChannel) ? 1 : 0;
         String[] channels = new String[] {
                 "Стабильный — обычные проверенные обновления",
